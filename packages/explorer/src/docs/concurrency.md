@@ -85,6 +85,178 @@ export default function OptimisticExplorer({ workspaceId, initialSnapshot }: Pro
 
 楽観ロックでも `onEditRequest` を権限確認や編集開始時の最新一覧取得に利用できます。`{ allowed: true, entries }` で比較元を更新する場合、親の保存用バージョンもその一覧と対応する値に合わせます。編集開始時に最新データを読んでも、その後の競合に備えた保存時の検証は必要です。
 
+<a id="entry-conflicts"></a>
+
+### 楽観ロック：項目単位で競合を検出する例
+
+上の例は一覧全体で1つの `version` を比較するため、他のユーザーが別の項目を保存しただけでも競合になります。別々の項目への変更は互いに保存でき、同じ項目への変更だけを競合にする場合は、親が項目IDごとのバージョンを保持し、サーバーは `changes` に含まれる項目だけを照合します。`ExplorerEntry` にバージョンの欄はないため、一覧と同じ読み込み結果として別に受け取ります。
+
+次の `loadVersionedEntries` と `saveEntryChanges` も利用先で実装するホストヘルパーです。サーバーは照合と更新を一体で行い、1件でも競合すれば何も保存しない契約です。
+
+```tsx
+"use client";
+
+import { useRef, useState } from "react";
+import Explorer, {
+  type ExplorerEntry,
+  type ExplorerHandle,
+  type ExplorerRefreshHandler,
+  type ExplorerSaveHandler,
+  type ExplorerSavePayload,
+} from "@/components/explorer";
+
+// 一覧と、項目IDごとのバージョン。必ず同じ読み込み結果の組として扱う。
+type VersionedEntries = Readonly<{
+  entries: readonly ExplorerEntry[];
+  versions: Readonly<Record<string, string>>;
+}>;
+type EntryConflict = Readonly<{ name: string; reason: string }>;
+type EntrySaveResult =
+  | Readonly<{ status: "saved"; snapshot: VersionedEntries }>
+  | Readonly<{ status: "conflict"; conflicts: readonly EntryConflict[] }>;
+
+declare function loadVersionedEntries(workspaceId: string): Promise<VersionedEntries>;
+declare function saveEntryChanges(request: {
+  workspaceId: string;
+  changes: ExplorerSavePayload["changes"];
+  expectedVersions: Readonly<Record<string, string>>;
+}): Promise<EntrySaveResult>;
+
+type Props = {
+  workspaceId: string;
+  initialSnapshot: VersionedEntries;
+};
+
+export default function EntryVersionedExplorer({ workspaceId, initialSnapshot }: Props) {
+  const [initial] = useState(() => initialSnapshot);
+  const versions = useRef(initial.versions);
+  const explorerRef = useRef<ExplorerHandle>(null);
+
+  // 変更・削除する項目について、この画面が読み込んだ時点のバージョンを集める。
+  const expectedVersionsFor = (changes: ExplorerSavePayload["changes"]) => {
+    const expected: Record<string, string> = {};
+    for (const { id } of [...changes.updated, ...changes.deleted]) {
+      const version = versions.current[id];
+      if (typeof version === "string") expected[id] = version;
+    }
+    return expected;
+  };
+
+  const onSave: ExplorerSaveHandler = async ({ changes }) => {
+    const result = await saveEntryChanges({
+      workspaceId,
+      changes,
+      expectedVersions: expectedVersionsFor(changes),
+    });
+    if (result.status === "conflict") {
+      explorerRef.current?.notify({
+        id: "save-conflict",
+        kind: "error",
+        message: "他のユーザーの変更と競合しました",
+        details: result.conflicts.map(conflict => ({
+          kind: "error" as const,
+          message: conflict.name,
+          description: conflict.reason,
+        })),
+        persistent: true,
+      });
+      // バージョンは進めない。下書きは残り、利用者が変更を元に戻すか読み直す。
+      throw new Error("他のユーザーの変更と競合したため、保存していません。");
+    }
+    explorerRef.current?.dismissNotification("save-conflict");
+    versions.current = result.snapshot.versions;
+    return result.snapshot.entries;
+  };
+
+  const onRefresh: ExplorerRefreshHandler = async () => {
+    const latest = await loadVersionedEntries(workspaceId);
+    explorerRef.current?.dismissNotification("save-conflict");
+    versions.current = latest.versions;
+    return latest.entries;
+  };
+
+  return <Explorer ref={explorerRef} initialEntries={initial.entries}
+    onSave={onSave} onRefresh={onRefresh} />;
+}
+```
+
+例えばA・B・Cが同じ一覧を読み込み、Aが `見積.xlsx` の名前を変更し、Bが別のフォルダへファイルを追加し、Cが `議事録.md` を移動した場合、3人の保存はどの順序でも成功します。`changes` は各自の比較元との差分で、自分が変更した項目しか含まないためです。保存に成功すると、返した最新一覧が下書きと比較元になり、先に保存した人の変更も表示されます。AとBがともに `見積.xlsx` を変更した場合は、後から保存した側だけが競合します。
+
+**サーバーの一覧を `payload.entries` で置き換えてはいけません。** この方式では保存する人の一覧が最新とは限らず、`entries` に他のユーザーの変更が入っていないことがあります。サーバーは `changes` だけを適用し、次の内容を保存時点の一覧に対して確認します。
+
+| 確認 | 対象 | 内容 |
+| --- | --- | --- |
+| 項目のバージョン | `updated`・`deleted` の各項目 | 送られたバージョンが現在の値と同じ。バージョンが送られていない項目は拒否します。 |
+| 階層と名前 | `created` の各項目と、`updated` のうち親・名前が変わる項目 | 親フォルダが存在し、同じ親に同名の項目がなく、移動で循環ができない。 |
+| フォルダの削除 | `deleted` のフォルダ | サーバー上の配下がすべて `deleted` に含まれる。他のユーザーが追加した項目を一緒に削除しないためです。 |
+
+下の2行は、別々の項目への変更の組み合わせで起きるため、項目のバージョンだけでは検出できません。
+
+競合すると `onSave` がthrowし、Explorerは下書きと編集状態を保持して、エラーをステータスバーに表示します。競合した項目の一覧は、この例のように `notify()` で表示できます。**競合時にバージョンの対応表を進めてはいけません。** 利用者は次のどちらかで続けます。
+
+- 競合した項目の変更を下書きで元に戻し、保存し直します。名前や場所を元に戻すか、追加した項目を削除すると、その項目が `changes` から外れ、残りの変更を保存できます。
+- 更新ボタンで読み直します。未保存の変更はすべて破棄されます。削除と上書きは項目ごとに元へ戻せないため、この方法になります。
+
+バージョンの対応表は、Explorerの比較元と同じ読み込み結果に保ちます。置き換えるのは、`onSave` と `onRefresh` から返す一覧、`onEditRequest` で返す `entries` と同じ応答のバージョンです。`onLoadFolder` や検索で後から追加される項目は、対応表にないIDだけを追加します。Explorerは取得済みの項目を上書きしないため、バージョンだけを進めると、次の保存で他のユーザーの変更を古い内容で上書きします。
+
+#### 競合しなかった変更だけを保存する
+
+競合した項目だけをやり直しにする場合は、サーバーが競合しなかった変更を確定し、保存しなかった項目を結果で返す契約にします。親は最新一覧を `onSave` から返し、保存しなかった項目を通知します。上の例との違いは保存のヘルパーと `onSave` だけです。
+
+```tsx
+type PartialSaveResult = Readonly<{
+  snapshot: VersionedEntries;
+  // 競合のため保存しなかった項目。すべて保存できた場合は空。
+  skipped: readonly EntryConflict[];
+}>;
+
+declare function saveNonConflictingChanges(request: {
+  workspaceId: string;
+  changes: ExplorerSavePayload["changes"];
+  expectedVersions: Readonly<Record<string, string>>;
+}): Promise<PartialSaveResult>;
+
+// EntryVersionedExplorerの中で、onSaveを次の内容に置き換える。
+const onSave: ExplorerSaveHandler = async ({ changes }) => {
+  const result = await saveNonConflictingChanges({
+    workspaceId,
+    changes,
+    expectedVersions: expectedVersionsFor(changes),
+  });
+  // 競合しなかった変更は保存済みなので、一覧とバージョンをどちらも進める。
+  versions.current = result.snapshot.versions;
+  if (result.skipped.length > 0) {
+    explorerRef.current?.notify({
+      id: "save-conflict",
+      kind: "error",
+      message: `${result.skipped.length}件は他のユーザーの変更と競合したため、保存していません`,
+      details: result.skipped.map(conflict => ({
+        kind: "error" as const,
+        message: conflict.name,
+        description: conflict.reason,
+      })),
+      persistent: true,
+    });
+  } else {
+    explorerRef.current?.dismissNotification("save-conflict");
+  }
+  return result.snapshot.entries;
+};
+```
+
+Explorerは、一覧を返した保存を成功として扱います。下書きと比較元を返された一覧へ置き換えて編集セッションを終了し、`onEvent` の `save` も `status: "success"` になります。保存しなかった変更は下書きに残らず、追加しようとしたローカルの `File` も保持しません。保存しなかった項目は必ず通知し、利用者がその項目だけをやり直せるようにします。親が `notify()` を呼んだ保存では、内蔵の「保存しました」を表示しません。
+
+新規フォルダとその中へ追加したファイルのように互いに依存する変更は、サーバーがまとめて保存または除外します。
+
+| 観点 | すべて拒否する | 競合しなかった変更だけ保存する |
+| --- | --- | --- |
+| `onSave` | throwします。 | 最新一覧を返します。 |
+| 下書き | 保持します。 | 最新一覧に置き換わり、保存しなかった変更は消えます。 |
+| 利用者の次の操作 | 競合した変更を元に戻して保存し直すか、読み直します。 | 通知された項目だけをやり直します。 |
+| 1回の保存の結果 | すべて反映するか、何も反映しないかのどちらかです。 | 一部だけを反映することがあります。 |
+
+どちらの方式でも、他のユーザーの変更が画面に入るのは、自分の保存が成功した時と読み直した時です。未保存の変更を残したまま、他のユーザーの変更だけを取り込む機能はありません。
+
 ### Blobと複数ファイルを保存する場合
 
 Azure Blob単体では、読み込み時の `ETag` を保存時の `If-Match` 条件に使えます。不一致の場合はHTTP 412となり、対象Blobへの条件付き更新は行われません。これはファイル内容のハッシュ比較とは別の仕組みです。[Microsoftの同時実行制御の説明](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage)

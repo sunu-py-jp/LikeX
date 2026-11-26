@@ -65,6 +65,146 @@
 <p>例えばA・Bがともに <code>version: &quot;17&quot;</code> を読み、Aの保存で <code>&quot;18&quot;</code> になった場合、Bの <code>expectedVersion: &quot;17&quot;</code> による保存は競合です。<code>onSave</code> がthrow / rejectするとExplorerは下書き・編集状態を維持し、エラーを表示します。親のバージョンも <code>&quot;17&quot;</code> のままにします。<strong>競合時にバージョンだけを最新値へ進めて、古い下書きをそのまま再送してはいけません。</strong> 別ユーザーの変更を上書きするためです。</p>
 <p>競合解決のための自動マージや差分比較UIは内蔵していません。まずは親が競合を通知し、必要なら下書きを退避してから再読込する運用にできます。<code>initialEntries</code> は初回だけ読むため、親が新しい一覧とバージョンを読み直したら、この例の <code>OptimisticExplorer</code> のReact <code>key</code> を変更して両方を再初期化します。別の <code>workspaceId</code> を表示する場合も同様です。再マウントで未保存の下書きは失われるため、利用者が内容の扱いを決めた後に行います。通常の保存成功では再マウントは不要です。</p>
 <p>楽観ロックでも <code>onEditRequest</code> を権限確認や編集開始時の最新一覧取得に利用できます。<code>{ allowed: true, entries }</code> で比較元を更新する場合、親の保存用バージョンもその一覧と対応する値に合わせます。編集開始時に最新データを読んでも、その後の競合に備えた保存時の検証は必要です。</p>
+<p><a id="entry-conflicts"></a></p>
+<h3 id="楽観ロック項目単位で競合を検出する例">楽観ロック：項目単位で競合を検出する例<a class="heading-link" href="#%E6%A5%BD%E8%A6%B3%E3%83%AD%E3%83%83%E3%82%AF%E9%A0%85%E7%9B%AE%E5%8D%98%E4%BD%8D%E3%81%A7%E7%AB%B6%E5%90%88%E3%82%92%E6%A4%9C%E5%87%BA%E3%81%99%E3%82%8B%E4%BE%8B" aria-label="この見出しへのリンク">#</a></h3>
+<p>上の例は一覧全体で1つの <code>version</code> を比較するため、他のユーザーが別の項目を保存しただけでも競合になります。別々の項目への変更は互いに保存でき、同じ項目への変更だけを競合にする場合は、親が項目IDごとのバージョンを保持し、サーバーは <code>changes</code> に含まれる項目だけを照合します。<code>ExplorerEntry</code> にバージョンの欄はないため、一覧と同じ読み込み結果として別に受け取ります。</p>
+<p>次の <code>loadVersionedEntries</code> と <code>saveEntryChanges</code> も利用先で実装するホストヘルパーです。サーバーは照合と更新を一体で行い、1件でも競合すれば何も保存しない契約です。</p>
+<div class="code-example"><div class="code-toolbar"><span>tsx</span><button type="button" data-copy-code aria-label="コードをコピー">コピー</button></div><pre tabindex="0"><code><span class="syntax-string">&quot;use client&quot;</span>;
+
+<span class="syntax-keyword">import</span> { useRef, useState } <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;react&quot;</span>;
+<span class="syntax-keyword">import</span> Explorer, {
+  <span class="syntax-keyword">type</span> ExplorerEntry,
+  <span class="syntax-keyword">type</span> ExplorerHandle,
+  <span class="syntax-keyword">type</span> ExplorerRefreshHandler,
+  <span class="syntax-keyword">type</span> ExplorerSaveHandler,
+  <span class="syntax-keyword">type</span> ExplorerSavePayload,
+} <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;@/components/explorer&quot;</span>;
+
+<span class="syntax-comment">// 一覧と、項目IDごとのバージョン。必ず同じ読み込み結果の組として扱う。</span>
+<span class="syntax-keyword">type</span> VersionedEntries = Readonly&lt;{
+  entries: <span class="syntax-keyword">readonly</span> ExplorerEntry[];
+  versions: Readonly&lt;Record&lt;<span class="syntax-keyword">string</span>, <span class="syntax-keyword">string</span>&gt;&gt;;
+}&gt;;
+<span class="syntax-keyword">type</span> EntryConflict = Readonly&lt;{ name: <span class="syntax-keyword">string</span>; reason: <span class="syntax-keyword">string</span> }&gt;;
+<span class="syntax-keyword">type</span> EntrySaveResult =
+  | Readonly&lt;{ status: <span class="syntax-string">&quot;saved&quot;</span>; snapshot: VersionedEntries }&gt;
+  | Readonly&lt;{ status: <span class="syntax-string">&quot;conflict&quot;</span>; conflicts: <span class="syntax-keyword">readonly</span> EntryConflict[] }&gt;;
+
+<span class="syntax-keyword">declare</span> <span class="syntax-keyword">function</span> loadVersionedEntries(workspaceId: <span class="syntax-keyword">string</span>): Promise&lt;VersionedEntries&gt;;
+<span class="syntax-keyword">declare</span> <span class="syntax-keyword">function</span> saveEntryChanges(request: {
+  workspaceId: <span class="syntax-keyword">string</span>;
+  changes: ExplorerSavePayload[<span class="syntax-string">&quot;changes&quot;</span>];
+  expectedVersions: Readonly&lt;Record&lt;<span class="syntax-keyword">string</span>, <span class="syntax-keyword">string</span>&gt;&gt;;
+}): Promise&lt;EntrySaveResult&gt;;
+
+<span class="syntax-keyword">type</span> Props = {
+  workspaceId: <span class="syntax-keyword">string</span>;
+  initialSnapshot: VersionedEntries;
+};
+
+<span class="syntax-keyword">export</span> <span class="syntax-keyword">default</span> <span class="syntax-keyword">function</span> EntryVersionedExplorer({ workspaceId, initialSnapshot }: Props) {
+  <span class="syntax-keyword">const</span> [initial] = useState(() =&gt; initialSnapshot);
+  <span class="syntax-keyword">const</span> versions = useRef(initial.versions);
+  <span class="syntax-keyword">const</span> explorerRef = useRef&lt;ExplorerHandle&gt;(<span class="syntax-keyword">null</span>);
+
+  <span class="syntax-comment">// 変更・削除する項目について、この画面が読み込んだ時点のバージョンを集める。</span>
+  <span class="syntax-keyword">const</span> expectedVersionsFor = (changes: ExplorerSavePayload[<span class="syntax-string">&quot;changes&quot;</span>]) =&gt; {
+    <span class="syntax-keyword">const</span> expected: Record&lt;<span class="syntax-keyword">string</span>, <span class="syntax-keyword">string</span>&gt; = {};
+    <span class="syntax-keyword">for</span> (<span class="syntax-keyword">const</span> { id } <span class="syntax-keyword">of</span> [...changes.updated, ...changes.deleted]) {
+      <span class="syntax-keyword">const</span> version = versions.current[id];
+      <span class="syntax-keyword">if</span> (<span class="syntax-keyword">typeof</span> version === <span class="syntax-string">&quot;string&quot;</span>) expected[id] = version;
+    }
+    <span class="syntax-keyword">return</span> expected;
+  };
+
+  <span class="syntax-keyword">const</span> onSave: ExplorerSaveHandler = <span class="syntax-keyword">async</span> ({ changes }) =&gt; {
+    <span class="syntax-keyword">const</span> result = <span class="syntax-keyword">await</span> saveEntryChanges({
+      workspaceId,
+      changes,
+      expectedVersions: expectedVersionsFor(changes),
+    });
+    <span class="syntax-keyword">if</span> (result.status === <span class="syntax-string">&quot;conflict&quot;</span>) {
+      explorerRef.current?.notify({
+        id: <span class="syntax-string">&quot;save-conflict&quot;</span>,
+        kind: <span class="syntax-string">&quot;error&quot;</span>,
+        message: <span class="syntax-string">&quot;他のユーザーの変更と競合しました&quot;</span>,
+        details: result.conflicts.map(conflict =&gt; ({
+          kind: <span class="syntax-string">&quot;error&quot;</span> <span class="syntax-keyword">as</span> <span class="syntax-keyword">const</span>,
+          message: conflict.name,
+          description: conflict.reason,
+        })),
+        persistent: <span class="syntax-keyword">true</span>,
+      });
+      <span class="syntax-comment">// バージョンは進めない。下書きは残り、利用者が変更を元に戻すか読み直す。</span>
+      <span class="syntax-keyword">throw</span> <span class="syntax-keyword">new</span> Error(<span class="syntax-string">&quot;他のユーザーの変更と競合したため、保存していません。&quot;</span>);
+    }
+    explorerRef.current?.dismissNotification(<span class="syntax-string">&quot;save-conflict&quot;</span>);
+    versions.current = result.snapshot.versions;
+    <span class="syntax-keyword">return</span> result.snapshot.entries;
+  };
+
+  <span class="syntax-keyword">const</span> onRefresh: ExplorerRefreshHandler = <span class="syntax-keyword">async</span> () =&gt; {
+    <span class="syntax-keyword">const</span> latest = <span class="syntax-keyword">await</span> loadVersionedEntries(workspaceId);
+    explorerRef.current?.dismissNotification(<span class="syntax-string">&quot;save-conflict&quot;</span>);
+    versions.current = latest.versions;
+    <span class="syntax-keyword">return</span> latest.entries;
+  };
+
+  <span class="syntax-keyword">return</span> &lt;Explorer ref={explorerRef} initialEntries={initial.entries}
+    onSave={onSave} onRefresh={onRefresh} /&gt;;
+}</code></pre></div>
+<p>例えばA・B・Cが同じ一覧を読み込み、Aが <code>見積.xlsx</code> の名前を変更し、Bが別のフォルダへファイルを追加し、Cが <code>議事録.md</code> を移動した場合、3人の保存はどの順序でも成功します。<code>changes</code> は各自の比較元との差分で、自分が変更した項目しか含まないためです。保存に成功すると、返した最新一覧が下書きと比較元になり、先に保存した人の変更も表示されます。AとBがともに <code>見積.xlsx</code> を変更した場合は、後から保存した側だけが競合します。</p>
+<p><strong>サーバーの一覧を <code>payload.entries</code> で置き換えてはいけません。</strong> この方式では保存する人の一覧が最新とは限らず、<code>entries</code> に他のユーザーの変更が入っていないことがあります。サーバーは <code>changes</code> だけを適用し、次の内容を保存時点の一覧に対して確認します。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="APIの一覧表"><table><thead><tr><th scope="col">確認</th><th scope="col">対象</th><th scope="col">内容</th></tr></thead><tbody><tr><td>項目のバージョン</td><td><code>updated</code>・<code>deleted</code> の各項目</td><td>送られたバージョンが現在の値と同じ。バージョンが送られていない項目は拒否します。</td></tr><tr><td>階層と名前</td><td><code>created</code> の各項目と、<code>updated</code> のうち親・名前が変わる項目</td><td>親フォルダが存在し、同じ親に同名の項目がなく、移動で循環ができない。</td></tr><tr><td>フォルダの削除</td><td><code>deleted</code> のフォルダ</td><td>サーバー上の配下がすべて <code>deleted</code> に含まれる。他のユーザーが追加した項目を一緒に削除しないためです。</td></tr></tbody></table></div><p>下の2行は、別々の項目への変更の組み合わせで起きるため、項目のバージョンだけでは検出できません。</p>
+<p>競合すると <code>onSave</code> がthrowし、Explorerは下書きと編集状態を保持して、エラーをステータスバーに表示します。競合した項目の一覧は、この例のように <code>notify()</code> で表示できます。<strong>競合時にバージョンの対応表を進めてはいけません。</strong> 利用者は次のどちらかで続けます。</p>
+<ul>
+<li>競合した項目の変更を下書きで元に戻し、保存し直します。名前や場所を元に戻すか、追加した項目を削除すると、その項目が <code>changes</code> から外れ、残りの変更を保存できます。</li>
+<li>更新ボタンで読み直します。未保存の変更はすべて破棄されます。削除と上書きは項目ごとに元へ戻せないため、この方法になります。</li>
+</ul>
+<p>バージョンの対応表は、Explorerの比較元と同じ読み込み結果に保ちます。置き換えるのは、<code>onSave</code> と <code>onRefresh</code> から返す一覧、<code>onEditRequest</code> で返す <code>entries</code> と同じ応答のバージョンです。<code>onLoadFolder</code> や検索で後から追加される項目は、対応表にないIDだけを追加します。Explorerは取得済みの項目を上書きしないため、バージョンだけを進めると、次の保存で他のユーザーの変更を古い内容で上書きします。</p>
+<h4 id="競合しなかった変更だけを保存する">競合しなかった変更だけを保存する<a class="heading-link" href="#%E7%AB%B6%E5%90%88%E3%81%97%E3%81%AA%E3%81%8B%E3%81%A3%E3%81%9F%E5%A4%89%E6%9B%B4%E3%81%A0%E3%81%91%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%99%E3%82%8B" aria-label="この見出しへのリンク">#</a></h4>
+<p>競合した項目だけをやり直しにする場合は、サーバーが競合しなかった変更を確定し、保存しなかった項目を結果で返す契約にします。親は最新一覧を <code>onSave</code> から返し、保存しなかった項目を通知します。上の例との違いは保存のヘルパーと <code>onSave</code> だけです。</p>
+<div class="code-example"><div class="code-toolbar"><span>tsx</span><button type="button" data-copy-code aria-label="コードをコピー">コピー</button></div><pre tabindex="0"><code><span class="syntax-keyword">type</span> PartialSaveResult = Readonly&lt;{
+  snapshot: VersionedEntries;
+  <span class="syntax-comment">// 競合のため保存しなかった項目。すべて保存できた場合は空。</span>
+  skipped: <span class="syntax-keyword">readonly</span> EntryConflict[];
+}&gt;;
+
+<span class="syntax-keyword">declare</span> <span class="syntax-keyword">function</span> saveNonConflictingChanges(request: {
+  workspaceId: <span class="syntax-keyword">string</span>;
+  changes: ExplorerSavePayload[<span class="syntax-string">&quot;changes&quot;</span>];
+  expectedVersions: Readonly&lt;Record&lt;<span class="syntax-keyword">string</span>, <span class="syntax-keyword">string</span>&gt;&gt;;
+}): Promise&lt;PartialSaveResult&gt;;
+
+<span class="syntax-comment">// EntryVersionedExplorerの中で、onSaveを次の内容に置き換える。</span>
+<span class="syntax-keyword">const</span> onSave: ExplorerSaveHandler = <span class="syntax-keyword">async</span> ({ changes }) =&gt; {
+  <span class="syntax-keyword">const</span> result = <span class="syntax-keyword">await</span> saveNonConflictingChanges({
+    workspaceId,
+    changes,
+    expectedVersions: expectedVersionsFor(changes),
+  });
+  <span class="syntax-comment">// 競合しなかった変更は保存済みなので、一覧とバージョンをどちらも進める。</span>
+  versions.current = result.snapshot.versions;
+  <span class="syntax-keyword">if</span> (result.skipped.length &gt; <span class="syntax-number">0</span>) {
+    explorerRef.current?.notify({
+      id: <span class="syntax-string">&quot;save-conflict&quot;</span>,
+      kind: <span class="syntax-string">&quot;error&quot;</span>,
+      message: <span class="syntax-string">`${</span>result.skipped.length}件は他のユーザーの変更と競合したため、保存していません<span class="syntax-string">`,
+      details: result.skipped.map(conflict =&gt; ({
+        kind: &quot;error&quot; as const,
+        message: conflict.name,
+        description: conflict.reason,
+      })),
+      persistent: true,
+    });
+  } else {
+    explorerRef.current?.dismissNotification(&quot;save-conflict&quot;);
+  }
+  return result.snapshot.entries;
+};</span></code></pre></div>
+<p>Explorerは、一覧を返した保存を成功として扱います。下書きと比較元を返された一覧へ置き換えて編集セッションを終了し、<code>onEvent</code> の <code>save</code> も <code>status: &quot;success&quot;</code> になります。保存しなかった変更は下書きに残らず、追加しようとしたローカルの <code>File</code> も保持しません。保存しなかった項目は必ず通知し、利用者がその項目だけをやり直せるようにします。親が <code>notify()</code> を呼んだ保存では、内蔵の「保存しました」を表示しません。</p>
+<p>新規フォルダとその中へ追加したファイルのように互いに依存する変更は、サーバーがまとめて保存または除外します。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="APIの一覧表"><table><thead><tr><th scope="col">観点</th><th scope="col">すべて拒否する</th><th scope="col">競合しなかった変更だけ保存する</th></tr></thead><tbody><tr><td><code>onSave</code></td><td>throwします。</td><td>最新一覧を返します。</td></tr><tr><td>下書き</td><td>保持します。</td><td>最新一覧に置き換わり、保存しなかった変更は消えます。</td></tr><tr><td>利用者の次の操作</td><td>競合した変更を元に戻して保存し直すか、読み直します。</td><td>通知された項目だけをやり直します。</td></tr><tr><td>1回の保存の結果</td><td>すべて反映するか、何も反映しないかのどちらかです。</td><td>一部だけを反映することがあります。</td></tr></tbody></table></div><p>どちらの方式でも、他のユーザーの変更が画面に入るのは、自分の保存が成功した時と読み直した時です。未保存の変更を残したまま、他のユーザーの変更だけを取り込む機能はありません。</p>
 <h3 id="blobと複数ファイルを保存する場合">Blobと複数ファイルを保存する場合<a class="heading-link" href="#blob%E3%81%A8%E8%A4%87%E6%95%B0%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%99%E3%82%8B%E5%A0%B4%E5%90%88" aria-label="この見出しへのリンク">#</a></h3>
 <p>Azure Blob単体では、読み込み時の <code>ETag</code> を保存時の <code>If-Match</code> 条件に使えます。不一致の場合はHTTP 412となり、対象Blobへの条件付き更新は行われません。これはファイル内容のハッシュ比較とは別の仕組みです。<a href="https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage">Microsoftの同時実行制御の説明</a></p>
 <p>Explorerの保存には複数ファイルの追加・変更・削除や階層変更が含まれます。各Blobへの <code>If-Match</code> だけでは、一覧全体の保存が一括で成功・失敗することを保証できません。全体の整合性が必要なら、親・サーバー側で一覧の <code>revision</code> を条件付きで確定する保存手順を組み立てます。DBで管理する一覧にはトランザクションを使えますが、その保護範囲にBlob本体の書込み・削除は含まれません。</p>
