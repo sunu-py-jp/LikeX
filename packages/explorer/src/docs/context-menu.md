@@ -2,7 +2,9 @@
 
 [ドキュメント一覧](./README.md)
 
-`getContextMenuItems` で、ファイル・フォルダ・一覧の空白に条件付きのメニューを追加できます。ファイル・フォルダでは「削除」の直前に、削除が非表示の場合や一覧の空白では既存項目の後に区切って表示します。`ui={{ contextMenu: false }}` は追加項目も非表示にします。
+`getContextMenuItems` で、ファイル・フォルダ・一覧の空白に条件付きのメニューを追加できます。ファイル・フォルダでは「削除」の直前に、削除が非表示の場合や一覧の空白では既存項目の後に区切って表示します。一覧の空白では、`placement: "create"` を付けた項目を[「新しいフォルダ」の直後に並べられます](#create-placement)。`ui={{ contextMenu: false }}` は追加項目も非表示にします。
+
+ヘッダーにボタンやメニュー項目を追加する場合は [`getHeaderItems`](./header-items.md) を使います。処理の書き方と実行モードはこのページと共通です。
 
 遅延読み込みの標準項目「配下を読み込む」だけを隠す場合は `ui={{ loadFolderAction: false }}` を指定します。一覧・ツリーの右クリック、行の「…」、一覧の空白に共通で適用し、ほかの標準項目や追加項目は維持します。通常の自動読み込みと公開 `loadFolder()` は引き続き使えます。[遅延読み込みの表示設定](./folder-loading.md#load-folder-action)を参照してください。
 
@@ -52,6 +54,92 @@ const getContextMenuItems: ExplorerContextMenuProvider = context => {
 ```
 
 上記APIは利用側で実装するサンプルです。ライブラリ自体にAI通信やアップロード先の認証は含まれません。生成した `File` は通常のアップロードと同じようにクライアントの下書きへ追加され、保存するまで外部ストレージには反映しません。拡張子・サイズ制限、同名ファイルの上書き確認、編集許可、変更イベントを通常の操作と共用します。
+
+<a id="create-placement"></a>
+
+## 空白のメニューに作成項目を追加する
+
+項目に `placement: "create"` を付けると、一覧の空白を右クリックした時のメニューで、標準の「新しいファイル」「新しいフォルダ」の直後に表示します。「スプレッドシートを追加」のような、親アプリ独自の作成操作に使います。
+
+| `placement` | 一覧の空白のメニュー | ファイル・フォルダのメニュー |
+| --- | --- | --- |
+| 省略 | 標準項目の後ろに区切って表示 | 「削除」の直前に表示 |
+| `"create"` | 「新しいフォルダ」の直後（作成グループ）に表示 | 省略時と同じ位置に表示 |
+
+`features.createFile` / `createFolder` を無効にして標準の作成項目を隠していても、`placement: "create"` の項目は同じ位置に表示します。ほかの値を指定した場合は、その回の追加項目をすべて表示せずエラーを通知します。
+
+<a id="linked-documents"></a>
+
+### 例: Googleスプレッドシートを追加し、保存時にExcelとして取り込む
+
+作成操作 `create` / `createFile` には、親アプリ固有の [`attributes`](./data-model.md#entry-attributes) を付けられます。これを使うと、「外部サービスの文書を指す項目を先に置き、保存時に親のバックエンドが実体を取得する」という流れを組めます。
+
+1. 一覧の空白を右クリックして「スプレッドシートを追加」を選ぶ
+2. 親アプリのダイアログで対象の文書を選ぶ
+3. Explorerが、0バイトの `売上.xlsx` を `attributes` 付きで下書きへ追加する
+4. 「保存」で `onSave` の `changes.created` に、その項目と `attributes` が渡る
+5. 親のバックエンドが外部サービスのAPIから文書をExcel形式で取得し、自分のストレージへ保存する
+6. `onSave` が、保存済みの本体を指す一覧を返す
+
+```tsx
+import { Explorer, type ExplorerContextMenuProvider, type ExplorerSaveHandler } from "@likex/explorer";
+
+const getContextMenuItems: ExplorerContextMenuProvider = context => {
+  // お気に入り・最近の一覧や検索中は追加先がないため、parentIdがnullになります。
+  if (context.target.kind !== "background" || context.target.parentId === null) return [];
+  const parent = context.target.parentId;
+  return [{
+    id: "add-google-sheet",
+    label: "スプレッドシートを追加",
+    placement: "create",
+    disabled: context.readOnly || !context.features.createFile,
+    async onSelect(context, { signal }) {
+      // 文書を選ぶ画面と認証は利用側が用意します。
+      const picked = await pickGoogleSheet(context.container, signal);
+      // 同じフォルダの同名はエラーになるため、空いている名前を親が決めます。
+      const taken = new Set(context.getEntries().filter(entry => entry.parent === parent).map(entry => entry.name.toLowerCase()));
+      let name = `${picked.title}.xlsx`;
+      for (let index = 2; taken.has(name.toLowerCase()); index++) name = `${picked.title} (${index}).xlsx`;
+      return {
+        change: { type: "action", action: {
+          action: "createFile", parent, name,
+          attributes: { provider: "google-sheets", documentId: picked.id },
+        } },
+      };
+    },
+  }];
+};
+
+const save: ExplorerSaveHandler = async payload => {
+  // attributesはJSON互換なので、そのままサーバーへ送れます。ローカルのFile本体は別途送信します。
+  const response = await fetch("/api/files/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ changes: payload.changes }),
+  });
+  if (!response.ok) throw new Error("保存に失敗しました");
+  // サーバーは provider が "google-sheets" の項目をExcelとして取得・保存し、
+  // source: { kind: "existing", id } と実際のsize・mimeを持つ一覧を返します。
+  return await response.json();
+};
+
+<Explorer initialEntries={initialEntries} onSave={save} getContextMenuItems={getContextMenuItems} />;
+```
+
+`pickGoogleSheet` と `/api/files/save` は利用側で実装するサンプルです。外部サービスのAPI呼び出し・認証・形式変換はライブラリに含まれません。Explorerは `attributes` の意味を解釈せず、保持して親へ返すだけです。
+
+`provider` の値と保存時の変換先を変えれば、ほかの文書にも同じ形で対応できます。
+
+| メニュー項目 | 置く項目の名前 | `attributes` の例 | 保存時に親が取得する形式 |
+| --- | --- | --- | --- |
+| スプレッドシートを追加 | `売上.xlsx` | `{ provider: "google-sheets", documentId }` | Excel（`.xlsx`） |
+| ドキュメントを追加 | `議事録.docx` | `{ provider: "google-docs", documentId }` | Word（`.docx`） |
+| スライドを追加 | `提案.pptx` | `{ provider: "google-slides", documentId }` | PowerPoint（`.pptx`） |
+
+- 置いた項目は通常の0バイトのファイルです。保存前でも、名前変更・移動・コピー・削除ができ、`attributes` は項目と一緒に保持します。保存して親が本体を取得するまで、内容は空（0バイト）です。
+- 作成には通常の空ファイル作成と同じ条件を適用します。`features.createFile` が無効なら反映せず、`upload.allowedExtensions` に `.xlsx` などの拡張子が必要です。同じフォルダに同名の項目があるとエラーになり、自動で連番は付けません。
+- 作成後に `attributes` だけを書き換える操作はありません。保存結果（`onSave` の戻り値）や `onRefresh` の一覧で、親が新しい値に置き換えます。取得済みかどうかを `attributes` に記録する場合も、保存結果で更新してください。
+- フォルダ（`action: "create"`）にも `attributes` を付けられます。共有ドライブなど、外部の入れ物を指すフォルダに使えます。
 
 ## 共通の実行モード
 
@@ -103,10 +191,12 @@ return { change: { type: "action", action: {
 } } };
 ```
 
+`action` は [`ExplorerAction`](./api-reference.md#mounted-commands) です。作成操作 `create` / `createFile` には `attributes` を指定でき、[外部の文書を指す項目](#linked-documents)を作れます。作成以外の操作に `attributes` を付けるとエラーになります。
+
 ハンドラー内で直接下書きや親の保存済みデータを書き換えず、変更プランを返してください。そうすることで確認前の反映を防ぎ、既存の編集許可・検証を維持します。親が外部APIに対して行った変更を、キャンセル時に自動で取り消す機能はありません。
 
 フッターに処理中の表示とキャンセル操作を出します。確認ダイアログは表示領域中央に表示し、Escape・背景クリックでも取り消せます。処理中のキャンセル、ビューの終了、成功・失敗で `signal` をabortし、遅れて完了した処理は反映しません。通信には `signal` を渡し、親のダイアログもabort時に閉じてください。
 
-`onEvent` には `type: "context-menu"` と `status: "start" | "confirmation-required" | "success" | "cancelled" | "error"`、`requestId`、`itemId`、`label`、必要に応じて `message` を通知します。反映に伴う通常の `change`、`upload`、`edit-mode` イベントも発火します。
+`onEvent` には `type: "context-menu"` と `status: "start" | "confirmation-required" | "success" | "cancelled" | "error"`、`requestId`、`itemId`、`label`、必要に応じて `message` を通知します。[ヘッダーの追加項目](./header-items.md)から実行した場合は `source: "header"` が付きます。反映に伴う通常の `change`、`upload`、`edit-mode` イベントも発火します。
 
 ここでのロックはクライアントのワークスペース内に限ります。別ユーザーによるDB更新は、親の `onEditRequest` と保存時の競合検証で管理します。

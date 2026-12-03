@@ -48,6 +48,7 @@ import { ExplorerSearchResult } from "./explorer-search-result";
 import { ExplorerColumnResizer, useExplorerColumnResize } from "./explorer-column-resizer";
 import { DEFAULT_DETAILS_COLUMN_WIDTHS, EXPLORER_DETAILS_COLUMNS, EXPLORER_STANDARD_DETAILS_COLUMNS } from "../model/column-size";
 import { formatExplorerPath } from "../model/path";
+import { matchExplorerExternalDropTypes } from "../model/external-drop";
 import { ExplorerCustomMenuItems } from "./explorer-custom-menu-items";
 import type { ExplorerCustomMenu } from "../state/use-explorer-context-menu";
 import { useMenuActionHandoff } from "./use-menu-action-handoff";
@@ -61,6 +62,7 @@ import {
 import type { ExplorerEntry as Entry } from "../model/draft";
 import { isExplorerRenameEnabled, matchesExplorerSelectionKind, type ExplorerViewMode } from "../model/config";
 import { FAVORITES, RECENT } from "../state/view-state";
+import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import {
   buttonClass,
   iconButtonClass,
@@ -122,8 +124,21 @@ function EntryMenuItems({
     uiOptions,
     folderLoadingEnabled,
     loadFolderTree,
-  } = useExplorerFields("selected", "disabled", "features", "query", "openEntry", "openContainingFolder", "showModal", "setDetailId", "copyToClipboard", "act", "download", "externalDownload", "busy", "canEditFavorites", "uiOptions", "folderLoadingEnabled", "loadFolderTree");
-  const ids = context && !singleTarget && selected.includes(entry.id) ? selected : [entry.id];
+    fileActivationEnabled,
+  } = useExplorerFields("selected", "disabled", "features", "query", "openEntry", "openContainingFolder", "showModal", "setDetailId", "copyToClipboard", "act", "download", "externalDownload", "busy", "canEditFavorites", "uiOptions", "folderLoadingEnabled", "loadFolderTree", "fileActivationEnabled");
+  const own = useMemo(() => [entry.id], [entry.id]);
+  const ids = context && !singleTarget && selected.includes(entry.id) ? selected : own;
+  // Asked only for the operations this menu offers. Opening a file is refused only where it opens
+  // the preview; a folder or an activated file is not previewed.
+  const refused = useExplorerOperationDenials({
+    copy: features.copy ? ids : undefined,
+    move: features.move ? ids : undefined,
+    delete: features.delete ? ids : undefined,
+    rename: isExplorerRenameEnabled(features, entry.kind) ? own : undefined,
+    favorite: canEditFavorites ? own : undefined,
+    download: features.download ? own : undefined,
+    preview: entry.kind === "file" && features.preview && !fileActivationEnabled ? own : undefined,
+  });
   const Item = context ? ContextMenu.Item : DropdownMenu.Item;
   const Separator = context ? ContextMenu.Separator : DropdownMenu.Separator;
   const shortcutClass = "lxe:ml-auto lxe:pl-5 lxe:text-xs lxe:text-[var(--explorer-muted)]";
@@ -134,6 +149,7 @@ function EntryMenuItems({
           key="open"
           aria-keyshortcuts={shortcutAriaKeys("open")}
           className={menuItemClass}
+          disabled={!!refused.preview}
           onSelect={() => openEntry(entry)}
         >
           <FolderOpen />
@@ -167,7 +183,7 @@ function EntryMenuItems({
           key="copy"
           aria-keyshortcuts={shortcutAriaKeys("copy")}
           className={menuItemClass}
-          disabled={disabled}
+          disabled={disabled || !!refused.copy}
           onSelect={() => copyToClipboard("copy", ids)}
         >
           <Copy />
@@ -179,7 +195,7 @@ function EntryMenuItems({
           key="cut"
           aria-keyshortcuts={shortcutAriaKeys("cut")}
           className={menuItemClass}
-          disabled={disabled}
+          disabled={disabled || !!refused.move}
           onSelect={() => copyToClipboard("move", ids)}
         >
           <Scissors />
@@ -190,7 +206,7 @@ function EntryMenuItems({
         <Item
           key="move"
           className={menuItemClass}
-          disabled={disabled}
+          disabled={disabled || !!refused.move}
           onSelect={() => showModal("move", ids)}
         >
           <FolderInput />
@@ -201,7 +217,7 @@ function EntryMenuItems({
         <Item
           key="copy-to"
           className={menuItemClass}
-          disabled={disabled}
+          disabled={disabled || !!refused.copy}
           onSelect={() => showModal("copy", ids)}
         >
           <Copy />
@@ -213,7 +229,7 @@ function EntryMenuItems({
           key="rename"
           aria-keyshortcuts={shortcutAriaKeys("rename")}
           className={menuItemClass}
-          disabled={disabled || ids.length !== 1}
+          disabled={disabled || ids.length !== 1 || !!refused.rename}
           onSelect={() => onRename([entry.id])}
         >
           <Pencil />
@@ -224,7 +240,7 @@ function EntryMenuItems({
         <Item
           key="favorite"
           className={menuItemClass}
-          disabled={disabled}
+          disabled={disabled || !!refused.favorite}
           onSelect={() =>
             act(
               "favorite",
@@ -244,6 +260,7 @@ function EntryMenuItems({
         <Item
           key="download"
           className={menuItemClass}
+          disabled={!!refused.download}
           onSelect={() => download(entry)}
         >
           <ArrowDownToLine />
@@ -258,7 +275,7 @@ function EntryMenuItems({
           key="delete"
           aria-keyshortcuts={shortcutAriaKeys("delete")}
           className={`${menuItemClass} lxe:text-[var(--explorer-danger)]`}
-          disabled={disabled}
+          disabled={disabled || !!refused.delete}
           onSelect={() => showModal("delete", ids)}
         >
           <Trash2 />
@@ -339,6 +356,7 @@ function RowActions({ entry, onOpenChange }: { entry: Entry; onOpenChange?: (ope
   const renameMenuFocus = useRenameMenuFocus();
   const { instanceId, disabled, act, features, query, uiOptions, canEditFavorites } = useExplorerFields("instanceId", "disabled", "act", "features", "query", "uiOptions", "canEditFavorites");
   const showMenu = uiOptions.rowActions && hasEntryMenu(entry, features, canEditFavorites, Boolean(query));
+  const refusedFavorite = useFavoriteRefusal(entry, canEditFavorites);
   if (!canEditFavorites && !showMenu) return null;
   return (
     <div className="lxe:flex lxe:items-center lxe:justify-end lxe:gap-0.5">
@@ -348,7 +366,8 @@ function RowActions({ entry, onOpenChange }: { entry: Entry; onOpenChange?: (ope
           aria-label={
             entry.favorite ? "お気に入りから外す" : "お気に入りに追加"
           }
-          disabled={disabled}
+          disabled={disabled || !!refusedFavorite}
+          title={refusedFavorite}
           className={mergeExplorerClasses(
             iconButtonClass,
             "lxe:size-7",
@@ -400,6 +419,39 @@ function RowActions({ entry, onOpenChange }: { entry: Entry; onOpenChange?: (ope
         </DropdownMenu.Root>
       )}
     </div>
+  );
+}
+
+/** The reason the host refuses to change this entry's favorite state, where favorites can be edited. */
+function useFavoriteRefusal(entry: Entry, enabled: boolean) {
+  const own = useMemo(() => [entry.id], [entry.id]);
+  return useExplorerOperationDenials({ favorite: enabled ? own : undefined }).favorite;
+}
+
+function TileFavorite({ entry }: { entry: Entry }) {
+  const { disabled, act } = useExplorerFields("disabled", "act");
+  const refused = useFavoriteRefusal(entry, true);
+  return (
+    <button
+      type="button"
+      className={mergeExplorerClasses(
+        iconButtonClass,
+        "lxe:ml-auto lxe:size-5",
+        entry.favorite
+          ? "lxe:text-[var(--explorer-folder)] lxe:[&_svg]:fill-[var(--explorer-folder)]"
+          : "lxe:text-[var(--explorer-muted)]",
+      )}
+      aria-label="お気に入りを切り替え"
+      disabled={disabled || !!refused}
+      title={refused}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        act("favorite", [entry.id]);
+      }}
+    >
+      <Star size={15} />
+    </button>
   );
 }
 
@@ -501,6 +553,7 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
     currentParent,
     dragOver,
     externalDrag,
+    hostDropTypes,
     readFile,
     displayedSort,
     setSelected,
@@ -514,7 +567,6 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
     openEntry,
     toggleSelect,
     entryId,
-    act,
     features,
     selectionOptions,
     uiOptions,
@@ -523,7 +575,7 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
     previewTrigger,
     fileActivationEnabled,
     canEditFavorites,
-  } = useExplorerFields("rootLabel", "entries", "navigationEntries", "visible", "pendingImportEntries", "openPendingImportFolder", "selectedSet", "activeTabId", "focusEntryRef", "revealRequest", "clipboard", "disabled", "busy", "view", "defaultColumnWidths", "compact", "query", "searchPending", "searchHasMore", "searchLoadingMore", "searchLoadMoreError", "loadMoreSearchResults", "folderPending", "folderError", "retryFolder", "searchResultHits", "searchResultDetailsHeight", "searchResultDetailsMaxLines", "renderSearchResult", "renderEmptyState", "emptyStateActions", "locationInfo", "searchError", "retrySearch", "canSort", "location", "special", "provisionalLocation", "currentParent", "dragOver", "externalDrag", "readFile", "displayedSort", "setSelected", "setDragOver", "setExternalDrag", "allowDrop", "drop", "rowKey", "startDrag", "selectEntry", "openEntry", "toggleSelect", "entryId", "act", "features", "selectionOptions", "uiOptions", "canDrag", "renamingEntryId", "previewTrigger", "fileActivationEnabled", "canEditFavorites");
+  } = useExplorerFields("rootLabel", "entries", "navigationEntries", "visible", "pendingImportEntries", "openPendingImportFolder", "selectedSet", "activeTabId", "focusEntryRef", "revealRequest", "clipboard", "disabled", "busy", "view", "defaultColumnWidths", "compact", "query", "searchPending", "searchHasMore", "searchLoadingMore", "searchLoadMoreError", "loadMoreSearchResults", "folderPending", "folderError", "retryFolder", "searchResultHits", "searchResultDetailsHeight", "searchResultDetailsMaxLines", "renderSearchResult", "renderEmptyState", "emptyStateActions", "locationInfo", "searchError", "retrySearch", "canSort", "location", "special", "provisionalLocation", "currentParent", "dragOver", "externalDrag", "hostDropTypes", "readFile", "displayedSort", "setSelected", "setDragOver", "setExternalDrag", "allowDrop", "drop", "rowKey", "startDrag", "selectEntry", "openEntry", "toggleSelect", "entryId", "features", "selectionOptions", "uiOptions", "canDrag", "renamingEntryId", "previewTrigger", "fileActivationEnabled", "canEditFavorites");
   const mobile = useExplorerDom().layout === "mobile";
   const { scheduleRename, cancelPendingRename } = useEntryRenameDelay();
   const suppressNamePreview = useRef(false);
@@ -583,9 +635,12 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
     loading: searchLoadingMore, error: searchLoadMoreError, loadMore: loadMoreSearchResults,
   });
   const canUpload = !provisionalLocation && (features.uploadFiles || features.uploadFolders);
+  /** Dragged files, or a drag that a host element registered through externalDrop. */
+  const addsFiles = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes("Files") ||
+    matchExplorerExternalDropTypes(hostDropTypes, event.dataTransfer.types).length > 0;
   const acceptsDrop = (event: DragEvent<HTMLElement>) =>
     !provisionalLocation && !busy &&
-    (event.dataTransfer.types.includes("Files")
+    (addsFiles(event)
       ? canUpload
       : canDrag && event.dataTransfer.types.includes("application/x-explorer"));
   const isNamePreviewClick = (entry: Entry, event: MouseEvent<HTMLElement>) =>
@@ -730,11 +785,7 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
         onDragOver={(event) => {
           if (special || !acceptsDrop(event)) return;
           allowDrop(event, currentParent);
-          if (
-            canUpload &&
-            event.dataTransfer.types.includes("Files")
-          )
-            setExternalDrag(true);
+          if (canUpload && addsFiles(event)) setExternalDrag(true);
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node)) {
@@ -1012,27 +1063,7 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
                           />
                         </span>
                       )}
-                      {canEditFavorites && (
-                        <button
-                          type="button"
-                          className={mergeExplorerClasses(
-                            iconButtonClass,
-                            "lxe:ml-auto lxe:size-5",
-                            entry.favorite
-                              ? "lxe:text-[var(--explorer-folder)] lxe:[&_svg]:fill-[var(--explorer-folder)]"
-                              : "lxe:text-[var(--explorer-muted)]",
-                          )}
-                          aria-label="お気に入りを切り替え"
-                          disabled={disabled}
-                          onDoubleClick={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            act("favorite", [entry.id]);
-                          }}
-                        >
-                          <Star size={15} />
-                        </button>
-                      )}
+                      {canEditFavorites && <TileFavorite entry={entry} />}
                     </div>
                   )}
                   <div

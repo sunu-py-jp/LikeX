@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from "react";
 import { ClipboardPaste, FilePlus, FolderPlus, FolderUp, Upload } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
+import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import { ContextMenu } from "./explorer-overlays";
 import { useExplorerTheme } from "./explorer-theme";
 import { useExplorerDom } from "./explorer-dom-context";
@@ -20,6 +21,10 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
   const [open, setOpen] = useState(false);
   const [targetParent, setTargetParent] = useState(currentParent);
   const actionHandoff = useMenuActionHandoff();
+  // The folder is captured when the menu opens, as it is for the paste it offers.
+  const refused = useExplorerOperationDenials({
+    parent: uiOptions.contextMenu && !special && !provisionalLocation && !query.trim() ? targetParent : undefined,
+  });
   const theme = useExplorerTheme();
   const { portalContainer } = useExplorerDom();
   const allowBuiltins = !special && !query.trim();
@@ -27,6 +32,8 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
   const hasUpload = allowBuiltins && (features.uploadFiles || features.uploadFolders);
   const hasLoad = allowBuiltins && folderLoadingEnabled && uiOptions.loadFolderAction;
   const hasPaste = allowBuiltins && (features.copy || features.move);
+  // Host items placed beside the built-in creation items; they remain when those are hidden.
+  const hasCreateGroup = hasCreate || !!customMenu?.items.some(item => item.placement === "create");
   if (provisionalLocation || !uiOptions.contextMenu || (!hasCreate && !hasUpload && !hasPaste && !hasLoad && !hasCustomContextMenu)) return children;
 
   return (
@@ -61,36 +68,37 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
           onCloseAutoFocus={actionHandoff.onCloseAutoFocus}
         >
           {allowBuiltins && features.createFile && (
-            <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => showModal("createFile")}>
+            <ContextMenu.Item className={menuItemClass} disabled={busy || !!refused.createFile} onSelect={() => showModal("createFile")}>
               <FilePlus />新しいファイル
             </ContextMenu.Item>
           )}
           {allowBuiltins && features.createFolder && (
-            <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => showModal("create")}>
+            <ContextMenu.Item className={menuItemClass} disabled={busy || !!refused.createFolder} onSelect={() => showModal("create")}>
               <FolderPlus />新しいフォルダ
             </ContextMenu.Item>
           )}
-          {hasCreate && hasUpload && <ContextMenu.Separator className={menuSeparatorClass} />}
+          <ExplorerCustomMenuItems menu={customMenu} group="create" defer={actionHandoff.defer} />
+          {hasCreateGroup && hasUpload && <ContextMenu.Separator className={menuSeparatorClass} />}
           {allowBuiltins && features.uploadFiles && (
-            <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => chooseFiles()}>
+            <ContextMenu.Item className={menuItemClass} disabled={busy || !!refused.upload} onSelect={() => chooseFiles()}>
               <Upload />ファイルをアップロード
             </ContextMenu.Item>
           )}
           {allowBuiltins && features.uploadFolders && (
-            <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => chooseFiles(true)}>
+            <ContextMenu.Item className={menuItemClass} disabled={busy || !!refused.upload} onSelect={() => chooseFiles(true)}>
               <FolderUp />フォルダをアップロード
             </ContextMenu.Item>
           )}
           {hasPaste && <>
-            {(hasCreate || hasUpload) && <ContextMenu.Separator className={menuSeparatorClass} />}
-            <ContextMenu.Item className={menuItemClass} disabled={disabled || !canPaste} onSelect={() => void paste(targetParent)}>
+            {(hasCreateGroup || hasUpload) && <ContextMenu.Separator className={menuSeparatorClass} />}
+            <ContextMenu.Item className={menuItemClass} disabled={disabled || !canPaste || !!refused.paste} onSelect={() => void paste(targetParent)}>
               <ClipboardPaste />貼り付け
             </ContextMenu.Item>
           </>}
           {hasLoad && <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => { void loadFolderTree(targetParent); }}>
             <FolderUp />配下を読み込む
           </ContextMenu.Item>}
-          <ExplorerCustomMenuItems menu={customMenu} separate={hasCreate || hasUpload || hasPaste || hasLoad} defer={actionHandoff.defer} />
+          <ExplorerCustomMenuItems menu={customMenu} group="other" separate={hasCreateGroup || hasUpload || hasPaste || hasLoad} defer={actionHandoff.defer} />
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

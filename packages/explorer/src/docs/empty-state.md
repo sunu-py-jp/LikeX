@@ -43,7 +43,7 @@ const renderEmptyState: ExplorerEmptyStateRenderer = context => {
 | `location` | `ExplorerLocationInfo`。実フォルダは `kind: "folder"` と `id`・`name`・絶対 `path`、お気に入り・最近はそれぞれのkindと `path: null`。 |
 | `query` | 現在の確定済み検索語。検索入力の未確定テキストではありません。 |
 | `disabled` | 標準操作を一時的に実行できない状態。独自の操作ボタンにも `disabled` を設定します。 |
-| `actions` | 任意の `addFiles`・`addFolders`・`createFolder`。検索していない通常フォルダで利用できます。機能設定や読み取り専用等により利用できない操作は省略されます。 |
+| `actions` | 任意の `addFiles`・`addFolders`・`createFolder`。検索していない通常フォルダで利用できます。機能設定や読み取り専用、[`getEntryPermissions`](./entry-permissions.md#display) の拒否により利用できない操作は省略されます。 |
 | `defaultContent` | 標準の空状態を描画する `ReactElement`。そのまま返したり、独自UIと組み合わせたりできます。 |
 
 `null` / `undefined` を返すと標準表示、`false` を返すと空状態の案内を非表示にします。レンダラーは同期でReact要素を返します。フックや非同期処理は、返すReactコンポーネントの内部で実装してください。

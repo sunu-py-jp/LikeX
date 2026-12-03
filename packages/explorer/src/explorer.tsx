@@ -17,6 +17,7 @@ import { ExplorerFileList } from "./ui/explorer-file-list";
 import { ExplorerDialogs } from "./ui/explorer-dialogs";
 import { ExplorerNotifications } from "./ui/explorer-notifications";
 import { installExplorerDragAutoScroll } from "./ui/explorer-drag-feedback";
+import { matchExplorerExternalDropTypes } from "./model/external-drop";
 import { observeResponsiveLayout, type ResolvedResponsiveLayout } from "./core";
 import type { ExplorerProps } from "./props";
 
@@ -85,7 +86,11 @@ const ExplorerPane = memo(function ExplorerPane({ props, workspace, windowId, ow
     setDialogContainer(element);
   }, [workspaceRef]);
   const canScrollDrag = !controller.disabled && (features.copy || features.move || features.uploadFiles || features.uploadFolders);
-  useEffect(() => { const root = workspaceRef.current; if (root && canScrollDrag) return installExplorerDragAutoScroll(root); }, [workspaceRef, canScrollDrag, ownerDocument]);
+  const { hostDropTypes } = controller;
+  useEffect(() => { const root = workspaceRef.current; if (root && canScrollDrag) return installExplorerDragAutoScroll(root, hostDropTypes); }, [workspaceRef, canScrollDrag, ownerDocument, hostDropTypes]);
+  /** Drags the Explorer answers for: outside a drop target they are refused instead of reaching the page. */
+  const ownsDrag = (transfer: DataTransfer) => transfer.types.some(type => type === "Files" || type === "application/x-explorer") ||
+    matchExplorerExternalDropTypes(hostDropTypes, transfer.types).length > 0;
   const colorScheme = useExplorerColorScheme(props.colorMode, props.theme, ownerDocument);
   const themeStyle = useMemo(() => ({
     ...explorerThemeStyle(props.theme, colorScheme),
@@ -133,22 +138,14 @@ const ExplorerPane = memo(function ExplorerPane({ props, workspace, windowId, ow
               tabIndex={-1}
               onDragEnd={controller.endDrag}
               onDragOver={(event) => {
-                if (
-                  event.dataTransfer.types.some((type) =>
-                    ["Files", "application/x-explorer"].includes(type),
-                  )
-                ) {
+                if (ownsDrag(event.dataTransfer)) {
                   event.preventDefault();
                   event.stopPropagation();
                   event.dataTransfer.dropEffect = "none";
                 }
               }}
               onDrop={(event) => {
-                if (
-                  event.dataTransfer.types.some((type) =>
-                    ["Files", "application/x-explorer"].includes(type),
-                  )
-                ) {
+                if (ownsDrag(event.dataTransfer)) {
                   event.preventDefault();
                   event.stopPropagation();
                   controller.endDrag();

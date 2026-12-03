@@ -220,3 +220,24 @@ test('captured custom menu readers recheck preview permission before and after a
   await failure;
   assert.deepEqual(reads, ['body-alpha']);
 });
+
+test('cut and paste follow the uses a denial names: a fixed folder receives entries but cannot be cut', async t => {
+  const only = { allowed: false, message: '固定フォルダです', appliesTo: ['self'] };
+  const here = { allowed: false, message: '最上位には置けません', appliesTo: ['destination'] };
+  const hook = await mount(t, { getEntryPermissions: target => target.kind === 'root' ? { move: here, createFile: here, createFolder: here }
+    : target.id === 'folder' ? { move: only, rename: only, delete: only } : undefined });
+  const parentOf = id => hook.current.entries.find(item => item.id === id)?.parent;
+  await change(() => assert.equal(hook.current.copyToClipboard('move', ['folder']), false));
+  assert.equal(hook.current.notification.message, '固定フォルダです');
+  assert.equal(hook.workspace.getClipboard(), null);
+  // An entry at the top level is moved into the fixed folder.
+  await change(() => assert.equal(hook.current.copyToClipboard('move', ['alpha']), true));
+  await change(async () => { await hook.current.paste('folder'); });
+  assert.equal(parentOf('alpha'), 'folder'); assert.equal(hook.current.dirty, true);
+  // An entry inside the fixed folder can be cut, but not dropped at the top level.
+  await change(() => assert.equal(hook.current.copyToClipboard('move', ['child']), true));
+  await change(async () => { await hook.current.paste('root'); });
+  assert.equal(parentOf('child'), 'folder');
+  assert.equal(hook.current.notification.message, '最上位には置けません');
+  assert.deepEqual(hook.events.filter(event => event.type === 'change').length, 1);
+});

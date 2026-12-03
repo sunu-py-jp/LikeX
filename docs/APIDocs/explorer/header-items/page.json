@@ -1,0 +1,21 @@
+{
+  "title": "ヘッダーのボタン・メニュー",
+  "summary": "ヘッダーの操作行にボタンやドロップダウンを、「…」メニューに項目を追加し、有効・無効と押した時の処理を親が決めます。",
+  "source": "packages/explorer/src/docs/header-items.md",
+  "order": 155,
+  "keywords": [
+    "getHeaderItems",
+    "ExplorerHeaderItemProvider",
+    "ExplorerHeaderItem",
+    "ExplorerHeaderButton",
+    "ExplorerHeaderDropdown",
+    "ExplorerHeaderAction",
+    "ExplorerHeaderItemContext",
+    "ExplorerHeaderItemPlacement",
+    "toolbar",
+    "menu",
+    "ツールバー",
+    "ボタン追加"
+  ],
+  "section": "親アプリとの連携"
+}

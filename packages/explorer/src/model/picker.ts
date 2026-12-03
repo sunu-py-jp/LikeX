@@ -71,8 +71,11 @@ function copyEntry(value: unknown): ExplorerEntry {
       content = { kind: "local", file };
     } else throw new Error("ファイルの参照が正しくありません");
   }
+  // Optional host data; the snapshot validates it together with the hierarchy.
+  const attributes = source.attributes && "value" in source.attributes ? source.attributes.value as ExplorerEntry["attributes"] : undefined;
   return { id: text(source, "id"), parent: text(source, "parent"), name: text(source, "name"), kind, size,
-    mime: text(source, "mime"), createdAt: text(source, "createdAt"), updatedAt: text(source, "updatedAt"), favorite, source: content };
+    mime: text(source, "mime"), createdAt: text(source, "createdAt"), updatedAt: text(source, "updatedAt"), favorite, source: content,
+    ...(attributes !== undefined ? { attributes } : {}) };
 }
 
 /** Resolve an entire selection without fetching content or changing the draft.

@@ -36,7 +36,9 @@ import {
   Upload,
 } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
+import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import type { ExplorerProps } from "../props";
+import type { ExplorerHeaderAction } from "../model/header-items";
 import { ExplorerTabs } from "./explorer-tabs";
 import { ExplorerSearch } from "./explorer-search";
 import { ExplorerAddressBar } from "./explorer-address-bar";
@@ -183,10 +185,13 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     canEditFavorites,
     editMode,
     cancelEditPermission,
-  } = useExplorerFields("canSort", "travel", "historyIndex", "history", "navigate", "folder", "location", "special", "provisionalLocation", "setSelected", "disabled", "showModal", "startRename", "chooseFiles", "copyToClipboard", "selected", "paste", "displayedSort", "setSort", "view", "changeView", "compact", "changeCompact", "visible", "act", "selectedEntries", "download", "externalDownload", "busy", "saving", "importing", "refreshing", "canRefresh", "refreshEntries", "dirty", "saveChanges", "setDetailId", "mobileOpen", "setOpenMobile", "instanceId", "features", "selectionOptions", "uiOptions", "allowedViewModes", "canPaste", "readOnly", "canEditFavorites", "editMode", "cancelEditPermission");
+    currentParent,
+    headerItems,
+    runHeaderItem,
+    customContextMenuBusy,
+  } = useExplorerFields("canSort", "travel", "historyIndex", "history", "navigate", "folder", "location", "special", "provisionalLocation", "setSelected", "disabled", "showModal", "startRename", "chooseFiles", "copyToClipboard", "selected", "paste", "displayedSort", "setSort", "view", "changeView", "compact", "changeCompact", "visible", "act", "selectedEntries", "download", "externalDownload", "busy", "saving", "importing", "refreshing", "canRefresh", "refreshEntries", "dirty", "saveChanges", "setDetailId", "mobileOpen", "setOpenMobile", "instanceId", "features", "selectionOptions", "uiOptions", "allowedViewModes", "canPaste", "readOnly", "canEditFavorites", "editMode", "cancelEditPermission", "currentParent", "headerItems", "runHeaderItem", "customContextMenuBusy");
   const renameMenuFocus = useRenameMenuFocus();
   const mobile = useExplorerDom().layout === "mobile";
-
   const hasUpload = !provisionalLocation && (features.uploadFiles || features.uploadFolders);
   const showRename = features.rename && (selectedEntries.length === 0 ||
     selectedEntries.some(entry => isExplorerRenameEnabled(features, entry.kind)));
@@ -194,10 +199,24 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     isExplorerRenameEnabled(features, selectedEntries[0].kind);
   const hasEdit =
     features.move || features.copy || showRename || features.delete;
+  // What the host refuses for the selection or for additions to the displayed folder, asked only for operations offered here.
+  const refused = useExplorerOperationDenials({
+    copy: features.copy ? selected : undefined,
+    move: features.move ? selected : undefined,
+    rename: canRenameSelection ? selected : undefined,
+    delete: features.delete ? selected : undefined,
+    favorite: canEditFavorites ? selected : undefined,
+    download: features.download && selectedEntries.length === 1 ? selected : undefined,
+    parent: (hasUpload || features.move || features.copy) && !special && !provisionalLocation ? currentParent : undefined,
+  });
   const hasView = canSort || allowedViewModes.length > 1;
   const hasSelectionMenu = selectionOptions.mode !== "none";
   const hasOperationMenu =
     hasEdit || canEditFavorites || features.download || features.details;
+  const hostToolbar = headerItems?.toolbar ?? [], hostMenu = headerItems?.menu ?? [];
+  // One host action at a time, and none while the list is being saved or replaced.
+  const hostBusy = customContextMenuBusy || saving || refreshing;
+  const runHostItem = (item: ExplorerHeaderAction) => { if (headerItems) void runHeaderItem(headerItems, item); };
   const mobileTrigger = uiOptions.sidebar && mobile ? (
     <button
       type="button"
@@ -273,12 +292,12 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
         className="lxe:flex lxe:min-w-0 lxe:items-center lxe:justify-end lxe:gap-1 lxe:border-b lxe:border-[var(--explorer-border)] lxe:p-1.5"
         aria-label="ファイル操作"
       >
-        {(hasUpload || hasEdit || hasView) && (
+        {(hasUpload || hasEdit || hasView || hostToolbar.length > 0) && (
           <div className="lxe:flex lxe:min-w-0 lxe:flex-1 lxe:items-center lxe:gap-1 lxe:overflow-x-auto lxe:[scrollbar-width:thin]">
             {hasUpload && (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <Command disabled={disabled || special}>
+                  <Command disabled={disabled || special || !!refused.upload} title={refused.upload}>
                     <Upload size={17} />
                     <span>
                       {features.uploadFiles
@@ -311,6 +330,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 shortcut="cut"
                 onClick={() => copyToClipboard("move")}
                 disabled={disabled || !selected.length}
+                reason={refused.move}
               >
                 <Scissors size={17} />
               </ExplorerIconButton>
@@ -321,6 +341,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 shortcut="copy"
                 onClick={() => copyToClipboard("copy")}
                 disabled={disabled || !selected.length}
+                reason={refused.copy}
               >
                 <Copy size={17} />
               </ExplorerIconButton>
@@ -331,6 +352,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 shortcut="paste"
                 onClick={() => void paste()}
                 disabled={disabled || special || provisionalLocation || !canPaste}
+                reason={refused.paste}
               >
                 <ClipboardPaste size={17} />
               </ExplorerIconButton>
@@ -341,6 +363,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 shortcut="rename"
                 onClick={() => startRename()}
                 disabled={disabled || !canRenameSelection}
+                reason={refused.rename}
               >
                 <Pencil size={17} />
               </ExplorerIconButton>
@@ -351,6 +374,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 shortcut="delete"
                 onClick={() => showModal("delete")}
                 disabled={disabled || !selected.length}
+                reason={refused.delete}
               >
                 <Trash2 size={17} />
               </ExplorerIconButton>
@@ -446,6 +470,46 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 </MenuContent>
               </DropdownMenu.Root>
             )}
+            {hostToolbar.length > 0 && (hasUpload || hasEdit || hasView) && <Divider />}
+            {hostToolbar.map((item) => "items" in item ? (
+              <DropdownMenu.Root key={item.id}>
+                <DropdownMenu.Trigger asChild>
+                  <Command
+                    data-explorer-header-item={item.id}
+                    disabled={item.disabled || hostBusy || item.items.length === 0}
+                    title={item.title}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    <ChevronDown size={12} />
+                  </Command>
+                </DropdownMenu.Trigger>
+                <MenuContent align="start">
+                  {item.items.map((child) => (
+                    <MenuItem
+                      key={child.id}
+                      disabled={child.disabled || hostBusy}
+                      title={child.title}
+                      onSelect={() => runHostItem(child)}
+                    >
+                      {child.icon}
+                      {child.label}
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </DropdownMenu.Root>
+            ) : (
+              <Command
+                key={item.id}
+                data-explorer-header-item={item.id}
+                disabled={item.disabled || hostBusy}
+                title={item.title}
+                onClick={() => runHostItem(item)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Command>
+            ))}
           </div>
         )}
 
@@ -486,7 +550,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {features.move && (
               <MenuItem
                 onSelect={() => copyToClipboard("move")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.move}
               >
                 <Scissors size={16} />
                 切り取り
@@ -495,7 +559,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {features.copy && (
               <MenuItem
                 onSelect={() => copyToClipboard("copy")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.copy}
               >
                 <Copy size={16} />
                 コピー
@@ -504,7 +568,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {(features.move || features.copy) && (
               <MenuItem
                 onSelect={() => void paste()}
-                disabled={disabled || special || provisionalLocation || !canPaste}
+                disabled={disabled || special || provisionalLocation || !canPaste || !!refused.paste}
               >
                 <ClipboardPaste size={16} />
                 貼り付け
@@ -513,7 +577,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {showRename && (
               <MenuItem
                 onSelect={() => renameMenuFocus.startRename()}
-                disabled={disabled || !canRenameSelection}
+                disabled={disabled || !canRenameSelection || !!refused.rename}
               >
                 <Pencil size={16} />
                 名前の変更
@@ -522,7 +586,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {features.move && (
               <MenuItem
                 onSelect={() => showModal("move")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.move}
               >
                 <FolderInput size={16} />
                 移動先を選択
@@ -531,7 +595,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {features.copy && (
               <MenuItem
                 onSelect={() => showModal("copy")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.copy}
               >
                 <Copy size={16} />
                 コピー先を選択
@@ -540,7 +604,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {canEditFavorites && (
               <MenuItem
                 onSelect={() => void act("favorite")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.favorite}
               >
                 <Star size={16} />
                 お気に入りを切り替え
@@ -553,7 +617,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                     void download(entry);
                   })
                 }
-                disabled={selectedEntries.length !== 1}
+                disabled={selectedEntries.length !== 1 || !!refused.download}
               >
                 <ArrowDownToLine size={16} />
                 {selectedEntries[0]?.kind === "folder" && !externalDownload ? "ZIPでダウンロード" : "ダウンロード"}
@@ -571,13 +635,27 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             {features.delete && (
               <MenuItem
                 onSelect={() => showModal("delete")}
-                disabled={disabled || !selected.length}
+                disabled={disabled || !selected.length || !!refused.delete}
               >
                 <Trash2 size={16} className="lxe:text-[var(--explorer-danger)]" />
                 <span className="lxe:text-[var(--explorer-danger)]">削除</span>
               </MenuItem>
             )}
             {(hasSelectionMenu || hasOperationMenu) && (
+              <DropdownMenu.Separator className={menuSeparatorClass} />
+            )}
+            {hostMenu.map((item) => (
+              <MenuItem
+                key={item.id}
+                disabled={item.disabled || hostBusy}
+                title={item.title}
+                onSelect={() => runHostItem(item)}
+              >
+                {item.icon}
+                {item.label}
+              </MenuItem>
+            ))}
+            {hostMenu.length > 0 && (
               <DropdownMenu.Separator className={menuSeparatorClass} />
             )}
             <MenuItem onSelect={() => showModal("help")}>

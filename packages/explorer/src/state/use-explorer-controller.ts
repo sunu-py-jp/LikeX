@@ -33,7 +33,8 @@ import { describeEntry, describeEntries } from "../model/item-info";
 import { resolveExplorerEntryTargets } from "../model/navigation";
 import type { ExplorerCommandHandle } from "../model/commands";
 import { createPreviewRequest } from "../model/preview";
-import { assertExplorerEntryPermissions } from "../model/entry-permissions";
+import { assertExplorerEntryPermissions, checksForExplorerEntries } from "../model/entry-permissions";
+import { explorerOperationDenials, type ExplorerOperationDenials } from "../model/operation-denials";
 import { dispatchExplorerEvent, type ExplorerViewEvent, type ExplorerLocationInfo } from "../model/events";
 import { notifyHost } from "../core";
 import { useExplorerWindowTabs, type TabViewState } from "./use-explorer-tabs";
@@ -48,6 +49,7 @@ import { useExplorerFolderView } from "./use-explorer-folder-view";
 import { useExplorerNavigation } from "./use-explorer-navigation";
 import { explorerHistoryPatch, explorerLocationPatch } from "./navigation-state";
 import { captureClipboardImport, type ClipboardImport } from "./clipboard-import";
+import { matchExplorerExternalDropTypes, resolveExplorerExternalDropTypes, type ExplorerExternalDropContext } from "../model/external-drop";
 import { describeImportProgress } from "./import-progress";
 import { EMPTY_IMPORT_ENTRIES, projectExplorerImportPreview, useExplorerImportPreview, type ExplorerImportPreviewWriter } from "./import-preview";
 import { hasKeyModifiers, isComposingKeyEvent, matchesExplorerShortcut } from "../model/keyboard";
@@ -73,7 +75,11 @@ export function useExplorerController(props: ExplorerProps) {
   return useExplorerViewController(props, workspace);
 }
 
-export function useExplorerViewController({
+export function useExplorerViewController(hostProps: ExplorerProps, workspace: ExplorerWorkspace, windowId = "main",
+  ownerDocument: Document | null = typeof document === "undefined" ? null : document,
+  interaction?: { onFileActivate?(id: string): void },
+) {
+  const {
   onSelectionChange,
   readFile,
   onDownloadRequest,
@@ -88,6 +94,8 @@ export function useExplorerViewController({
   renderSearchResult,
   renderEmptyState,
   getContextMenuItems,
+  getHeaderItems,
+  externalDrop,
   contextMenuExecutionMode,
   search: searchOptions,
   previewTrigger = "doubleClick",
@@ -99,10 +107,7 @@ export function useExplorerViewController({
   selection: selectionConfig,
   ui: uiConfig,
   view: viewConfig,
-}: ExplorerProps, workspace: ExplorerWorkspace, windowId = "main",
-  ownerDocument: Document | null = typeof document === "undefined" ? null : document,
-  interaction?: { onFileActivate?(id: string): void },
-) {
+  } = hostProps;
   const { defaultStart, initialStart, clipboard: storedClipboard, setClipboard, draggedIds: draggedIdsRef, workspaceId } = workspace;
   const rootLabel = label?.trim() || DEFAULT_ROOT_LABEL;
   const readOnly = workspace.draft.readOnly;
@@ -418,6 +423,9 @@ export function useExplorerViewController({
   }, [entryIndex, features, cancelRename]);
   const [dragOver, setDragOver] = useState<string | null>(null),
     [externalDrag, setExternalDrag] = useState(false);
+  // Hosts usually pass a new options object on every render; the list changes only with its contents.
+  const hostDropKey = JSON.stringify(typeof externalDrop?.onDrop === "function" ? resolveExplorerExternalDropTypes(externalDrop) : []);
+  const hostDropTypes = useMemo<readonly string[]>(() => JSON.parse(hostDropKey), [hostDropKey]);
   const removeDragPreview = useRef<(() => void) | null>(null);
   useEffect(() => () => { removeDragPreview.current?.(); }, []);
   useEffect(() => { if (readOnly || (!features.copy && !features.move)) { removeDragPreview.current?.(); removeDragPreview.current = null; } }, [readOnly, features.copy, features.move]);
@@ -764,7 +772,7 @@ export function useExplorerViewController({
     if (busy || !canAct("rename", currentOptions.current, ids)) return;
     const entry = source === "tree" ? entryIndex.byId.get(ids[0]) : visible.find((item) => item.id === ids[0]);
     if (!entry || (source === "tree" && entry.kind !== "folder")) return;
-    try { currentDraft.current.assertEntryPermissions([{ id: entry.id, operation: "rename", recursive: true }]); }
+    try { currentDraft.current.assertEntryPermissions(checksForExplorerEntries([entry.id], "rename")); }
     catch (error) {
       notify("error", error instanceof Error ? error.message : "名前を変更できませんでした");
       return false;
@@ -905,7 +913,7 @@ export function useExplorerViewController({
   function act(
     action: ExplorerAction["action"],
     ids: string[] = selected,
-    extra: { name?: string; parent?: string } = {},
+    extra: Pick<ExplorerAction, "name" | "parent" | "attributes"> = {},
     message = "変更しました",
   ) {
     if (currentDraft.current.isBusy() || !canAct(action, currentOptions.current, ids)) return false;
@@ -1043,7 +1051,7 @@ export function useExplorerViewController({
     if (!mounted.current || !canAct(action, currentOptions.current) || !ids.length || currentDraft.current.isBusy()) return;
     ids = [...ids];
     if (ids.some(id => !getEntryIndex(currentDraft.current.getEntries()).byId.has(id))) return false;
-    try { currentDraft.current.assertEntryPermissions(ids.map(id => ({ id, operation: action, recursive: true }))); }
+    try { currentDraft.current.assertEntryPermissions(checksForExplorerEntries(ids, action)); }
     catch (error) {
       notify("error", error instanceof Error ? error.message : "クリップボードに追加できませんでした");
       return false;
@@ -1282,7 +1290,9 @@ export function useExplorerViewController({
   }
   function allowDrop(event: DragEvent, id: string) {
     const internal = event.dataTransfer.types.includes("application/x-explorer");
-    const external = event.dataTransfer.types.includes("Files");
+    // A drag from a registered host element is offered the same destinations as dragged files.
+    const external = event.dataTransfer.types.includes("Files") ||
+      matchExplorerExternalDropTypes(hostDropTypes, event.dataTransfer.types).length > 0;
     if (!internal && !external) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1327,6 +1337,15 @@ export function useExplorerViewController({
         );
       }
     } else if (features.uploadFiles || features.uploadFolders) {
+      // The host's own payload wins over files a browser attaches to the same drag, such as a dragged image.
+      const hostTypes = matchExplorerExternalDropTypes(hostDropTypes, event.dataTransfer.types);
+      if (hostTypes.length) {
+        // DataTransfer is readable only during this event.
+        const data: Record<string, string> = {};
+        for (const type of hostTypes) data[type] = event.dataTransfer.getData(type);
+        importHostDrop(Object.freeze(data), id);
+        return;
+      }
       try {
         const captured = captureClipboardImport(event.dataTransfer);
         if (captured) importTransferredFiles(captured, id, "ドロップ");
@@ -1363,7 +1382,8 @@ export function useExplorerViewController({
       if (!command || !mounted.current || ownerDocument?.defaultView?.closed) return false;
       // Omitted IDs are deliberately empty; a host command cannot accidentally
       // act on a selection that changed while it was being prepared.
-      return act(command.action, command.ids ?? [], { name: command.name, parent: command.parent });
+      return act(command.action, command.ids ?? [], { name: command.name, parent: command.parent,
+        ...(command.attributes !== undefined ? { attributes: command.attributes } : {}) });
     },
     async upload(files, parentId) {
       if (!mounted.current || ownerDocument?.defaultView?.closed) return false;
@@ -1403,7 +1423,7 @@ export function useExplorerViewController({
       download: target => committedCommands.current.download(target),
     });
   }, [workspace.commands, windowId]);
-  const customMenu = useExplorerContextMenu({ workspace, options, provider: getContextMenuItems,
+  const customMenu = useExplorerContextMenu({ workspace, options, provider: getContextMenuItems, headerProvider: getHeaderItems,
     mode: contextMenuExecutionMode, readFile, windowId, ownerDocument,
     tabId: tabState.activeTabId, selected, location: locationInfo,
     container: workspaceRef, upload: uploadImport, notify, emitEvent });
@@ -1465,6 +1485,66 @@ export function useExplorerViewController({
     });
   }
 
+  /** A drop from a host element: the host turns its payload into files, which are then added like any upload. */
+  function importHostDrop(data: Readonly<Record<string, string>>, parent: string) {
+    const handler = externalDrop?.onDrop;
+    if (typeof handler !== "function" || uploadImport.isPending() || (parent !== "root" && !entryIndex.byId.has(parent))) return;
+    pendingTransfer.current?.controller.abort();
+    const controller = new AbortController();
+    // Which upload switch applies is known only from the returned files; it is checked when they arrive.
+    pendingTransfer.current = { controller, hasDirectories: false, hasRootFiles: false };
+    const unregister = workspace.registerImport(controller);
+    const dismissProgress = showImportProgress({ kind: "progress", message: "ドロップした項目を準備しています", persistent: true }, () => {
+      if (pendingTransfer.current?.controller !== controller || controller.signal.aborted) return false;
+      controller.abort();
+      return true;
+    });
+    const context: ExplorerExternalDropContext = Object.freeze({
+      data, parentId: parent, location: locationInfo, tabId: tabState.activeTabId, windowId, container: workspaceRef.current,
+    });
+    // A host that ignores the signal must not keep saving blocked after a cancellation.
+    const cancelled = new Promise<never>((_, reject) => controller.signal.addEventListener("abort",
+      () => reject(new DOMException("ドロップした項目の取り込みを中止しました", "AbortError")), { once: true }));
+    const prepared = new Promise<readonly File[] | void>(resolve =>
+      resolve(handler(context, Object.freeze({ requestId: crypto.randomUUID(), signal: controller.signal }))));
+    void Promise.race([prepared, cancelled]).then(result => {
+      if (!mounted.current || controller.signal.aborted || result === undefined || result === null) return;
+      const files: unknown = result;
+      if (!Array.isArray(files) || !files.every(item => item instanceof File))
+        throw new Error("externalDrop.onDropは、追加するFileの配列を返してください");
+      if (!files.length) return;
+      const allowed = currentOptions.current.features;
+      const folders = files.some(item => !!item.webkitRelativePath);
+      if (currentOptions.current.readOnly || (folders && !allowed.uploadFolders) ||
+        (files.some(item => !item.webkitRelativePath) && !allowed.uploadFiles)) {
+        notify("error", "ドロップに含まれる項目の追加が無効になっています", {
+          description: "許可されたファイルまたはフォルダだけを追加してください",
+        });
+        return;
+      }
+      if (parent !== "root" && getEntryIndex(currentDraft.current.getEntries()).byId.get(parent)?.kind !== "folder") {
+        notify("error", "ドロップ先のフォルダが見つかりません", { description: "フォルダを開き直して、もう一度ドロップしてください" });
+        return;
+      }
+      // The upload owns the import from here; its preview must not cancel this finished drop as a pending transfer.
+      if (pendingTransfer.current?.controller === controller) pendingTransfer.current = null;
+      dismissProgress();
+      addLocalFiles(files, folders ? "folder" : "file", parent);
+    }).catch(error => {
+      if (!mounted.current || controller.signal.aborted ||
+        (error && typeof error === "object" && "name" in error && error.name === "AbortError")) return;
+      notify("error", "ドロップした項目を追加できませんでした", {
+        description: error instanceof Error && error.message ? error.message : "もう一度ドロップしてください",
+      });
+    }).finally(() => {
+      unregister();
+      if (pendingTransfer.current?.controller === controller) pendingTransfer.current = null;
+      dismissProgress();
+      // Ends the host's own work as well, like a finished menu action.
+      controller.abort();
+    });
+  }
+
   function chooseFiles(directory = false) {
     if (!mounted.current || currentDraft.current.isBusy() || special || provisionalLocation || currentOptions.current.readOnly || !(directory ? currentOptions.current.features.uploadFolders : currentOptions.current.features.uploadFiles)) return;
     const source = directory ? "folder" : "file";
@@ -1510,10 +1590,17 @@ export function useExplorerViewController({
     if (action === "createFolder") showModal("create", []);
     else chooseFiles(action === "addFolders");
   }
-  const emptyStateActions: ExplorerEmptyStateRenderContext["actions"] = !special && !provisionalLocation && !query && !readOnly ? {
-    ...(features.uploadFiles ? { addFiles: () => runEmptyStateAction("addFiles") } : {}),
-    ...(features.uploadFolders ? { addFolders: () => runEmptyStateAction("addFolders") } : {}),
-    ...(features.createFolder ? { createFolder: () => runEmptyStateAction("createFolder") } : {}),
+  const canAddHere = !special && !provisionalLocation && !query && !readOnly &&
+    (features.uploadFiles || features.uploadFolders || features.createFolder);
+  // An empty folder offers only the additions that its folder would accept.
+  // Asked again on every host render, like the menus: hostProps is new exactly then.
+  const additionDenials = useMemo<ExplorerOperationDenials>(() => canAddHere
+    ? explorerOperationDenials(entries, { parent: currentParent }, hostProps.getEntryPermissions) : {},
+  [canAddHere, entries, currentParent, hostProps]);
+  const emptyStateActions: ExplorerEmptyStateRenderContext["actions"] = canAddHere ? {
+    ...(features.uploadFiles && !additionDenials.upload ? { addFiles: () => runEmptyStateAction("addFiles") } : {}),
+    ...(features.uploadFolders && !additionDenials.upload ? { addFolders: () => runEmptyStateAction("addFolders") } : {}),
+    ...(features.createFolder && !additionDenials.createFolder ? { createFolder: () => runEmptyStateAction("createFolder") } : {}),
   } : {};
   useExplorerMouseNavigation({ rootRef: workspaceRef, ownerDocument,
     enabled: features.mouseNavigation && !(busy || renamingEntryId || modal || uploadImport.prompt || preview || details),
@@ -1689,6 +1776,10 @@ export function useExplorerViewController({
     previewTrigger,
     fileActivationEnabled: Boolean(interaction?.onFileActivate),
     renderIcon,
+    // The host's props object is new on each of its renders and the same across our own state
+    // changes. Menus and buttons take the resolver from it, so they ask again after every host
+    // render: the host may answer from state that changed without passing another function.
+    permissionSource: getEntryPermissions ? hostProps : undefined,
     tabLocations,
     requestedLocation,
     location,
@@ -1767,6 +1858,7 @@ export function useExplorerViewController({
     dragOver,
     setDragOver,
     externalDrag,
+    hostDropTypes,
     setExternalDrag,
     fileInput,
     folderInput,
@@ -1826,6 +1918,9 @@ export function useExplorerViewController({
     hasCustomContextMenu: !!getContextMenuItems,
     getCustomContextMenu: (entry?: Entry, selection?: readonly string[]) => provisionalLocation ? null : customMenu.getMenu(entry, selection),
     runCustomContextMenu: customMenu.run,
+    // A folder that is still being imported has no entry a host item could act on.
+    headerItems: provisionalLocation ? null : customMenu.header,
+    runHeaderItem: customMenu.runHeader,
     customContextMenuState: customMenu.state,
     customContextMenuBusy: workspace.draft.contextMenuBusy,
     confirmCustomContextMenu: customMenu.confirm,

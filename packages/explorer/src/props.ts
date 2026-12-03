@@ -12,6 +12,8 @@ import type { ExplorerDownloadHandler } from "./model/download";
 import type { ExplorerSearchConditions, ExplorerSearchHit, ExplorerSearchHandler, ExplorerSearchOptions } from "./model/search";
 import type { ContextMenuExecutionMode, ResponsiveLayout } from "./core";
 import type { ExplorerContextMenuProvider } from "./model/context-menu";
+import type { ExplorerHeaderItemProvider } from "./model/header-items";
+import type { ExplorerExternalDropOptions } from "./model/external-drop";
 import type { ExplorerHandle } from "./model/notifications";
 
 export type ExplorerIconLocation = "list" | "tree" | "tab" | "destination" | "details" | "preview";
@@ -145,7 +147,14 @@ export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave
   renderEmptyState?: ExplorerEmptyStateRenderer;
   /** Append conditional items to entry/background context menus. Prepare changes; do not mutate in the handler. */
   getContextMenuItems?: ExplorerContextMenuProvider;
-  /** Defaults to block. Confirm permits concurrent edits and asks before applying; reject-if-changed rejects stale results. */
+  /** Add buttons, dropdowns and "…" menu entries to the header. Called while rendering with the current selection;
+   * a handler may return a change, applied like a context-menu result. Not affected by ui.contextMenu. */
+  getHeaderItems?: ExplorerHeaderItemProvider;
+  /** Accept drags started by the host's own elements. The registered DataTransfer types are detected like dragged
+   * files; on drop, onDrop turns their data into the files to add. Follows the upload switches and limits. */
+  externalDrop?: ExplorerExternalDropOptions;
+  /** Defaults to block. Confirm permits concurrent edits and asks before applying; reject-if-changed rejects stale results.
+   * Applies to context-menu and header items alike. */
   contextMenuExecutionMode?: ContextMenuExecutionMode;
   /** Override file/folder icons. Null/undefined preserve the default icon or thumbnail. */
   renderIcon?: ExplorerIconRenderer;

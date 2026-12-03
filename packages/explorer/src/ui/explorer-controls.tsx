@@ -37,6 +37,7 @@ export function ExplorerIconButton({
   disabled,
   shortcut,
   className = "",
+  reason,
 }: {
   label: string;
   children: ReactNode;
@@ -44,6 +45,8 @@ export function ExplorerIconButton({
   disabled?: boolean;
   shortcut?: ExplorerShortcut;
   className?: string;
+  /** Why the host refuses the operation. A disabled button opens no tooltip, so this is its title. */
+  reason?: string;
 }) {
   const theme = useExplorerTheme();
   const { document: ownerDocument, portalContainer } = useExplorerDom();
@@ -70,7 +73,8 @@ export function ExplorerIconButton({
           aria-label={label}
           aria-keyshortcuts={shortcut ? shortcutAriaKeys(shortcut) : undefined}
           onClick={onClick}
-          disabled={disabled}
+          disabled={disabled || !!reason}
+          title={reason}
         >
           {children}
         </button>

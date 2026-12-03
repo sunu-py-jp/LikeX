@@ -7,7 +7,8 @@ import {
   type ExplorerUploadContentLimitsByExtension, type ExplorerUploadContentMetadata, type ExplorerUploadInspectFile,
   inspectExplorerUploadFile, EXPLORER_DEFAULT_PDF_INSPECTION_LIMITS, type ExplorerPdfInspectionLimits,
   type ExplorerUploadResult,
-  assertExplorerEntryPermissions, checksForExplorerAction, type ExplorerEntryPermissionsResolver,
+  assertExplorerEntryPermissions, checksForExplorerAction, type ExplorerEntryPermissionsResolver, type ExplorerEntryPermissionScope,
+  findExplorerEntryPermissionDenials, type ExplorerEntryPermissionDenials,
   resolveExplorerSearchHits, resolveExplorerSearchIds, type ExplorerSearchHit, type ExplorerSearchResult, type ExplorerSearchStream, type ExplorerSearchHandler,
   mergeExplorerFolderEntries, mergeExplorerSearchEntries, type ExplorerFolderLoadHandler, type ExplorerFolderLoadState,
   type ExplorerSearchBatch, type ExplorerSearchResponse,
@@ -46,9 +47,14 @@ void [defaultColumnWidths, allColumnWidths, invalidColumnWidths, invalidLocation
 const snapshot: ExplorerSnapshot = createDraftSnapshot(initial);
 const action: ExplorerAction = { action: 'create', parent: 'root', name: 'Documents' };
 const changed: ExplorerSnapshot = applyAction(snapshot, action);
+const ownOnly: readonly ExplorerEntryPermissionScope[] = ['self'];
 const getEntryPermissions: ExplorerEntryPermissionsResolver = entry => entry.kind === 'root' ? { upload: false }
-  : { delete: { allowed: false, message: '編集中です' } };
+  : { delete: { allowed: false, message: '編集中です' }, rename: { allowed: false, appliesTo: ownOnly } };
 assertExplorerEntryPermissions(snapshot.entries, checksForExplorerAction(snapshot.entries, action), getEntryPermissions);
+const refused: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(snapshot.entries,
+  checksForExplorerAction(snapshot.entries, action), getEntryPermissions, { maxEntriesBelow: 2000 });
+const refusedReason: string | undefined = refused.createFolder?.message;
+void refusedReason;
 const files: readonly File[] = [new File(['hello'], 'hello.txt')];
 const decisions: readonly ExplorerUploadDecision[] = [];
 const session = createExplorerUploadSession();
@@ -130,3 +136,12 @@ resolveExplorerContainingFolder(added.snapshot.entries, 'hello.txt');
 const invalidAction: ExplorerAction = { action: 'undo' };
 void [count, changes, descriptions, searchHits, searchIds, searchStream, streamingHandler, remoteSearch, remoteHydrated, folderHandler, folderState, hydratedSnapshot, containingParent, asynchronous, asynchronousSnapshot, asynchronousSteps, inspectionProgress,
   invalidPdf, invalidVideo, invalidInspector, invalidTarget, invalidAction, defaultPdfBytes, pdfMetadata, disabledPdfLimits, invalidPdfLimits];
+
+// Host-owned attributes travel with an entry, also without a screen.
+import type { ExplorerEntryAttributes, ExplorerAttributeValue } from '__MODEL_IMPORT__';
+const sheetAttributes: ExplorerEntryAttributes = { provider: 'google-sheets', documentId: 'sheet-1', tags: ['売上', 2026] };
+const linkedSheet: ExplorerAction = { action: 'createFile', name: '売上.xlsx', attributes: sheetAttributes };
+const linkedProvider: ExplorerAttributeValue | undefined = applyAction(snapshot, linkedSheet).entries[0]?.attributes?.provider;
+// @ts-expect-error Attributes hold JSON values only.
+const invalidAttributes: ExplorerEntryAttributes = { openedAt: new Date() };
+void [linkedProvider, invalidAttributes];

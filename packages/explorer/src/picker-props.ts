@@ -14,7 +14,7 @@ export type ExplorerPickerHandle = Pick<ExplorerNavigationHandle,
 /** A read-only picker over the host's virtual file hierarchy. */
 export type ExplorerPickerProps = Omit<ExplorerProps,
   "ref" | "onSave" | "onEditRequest" | "readOnly" | "selection" |
-  "selectedFileMode" | "warnOnUnsavedChanges" | "getContextMenuItems" |
+  "selectedFileMode" | "warnOnUnsavedChanges" | "getContextMenuItems" | "getHeaderItems" | "externalDrop" |
   "contextMenuExecutionMode" | "onDownloadRequest" | "onPreviewRequest" | "onSelectionChange"> & {
   ref?: Ref<ExplorerPickerHandle>;
   kind?: ExplorerPickerKind;

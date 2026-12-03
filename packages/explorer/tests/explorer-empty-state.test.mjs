@@ -280,7 +280,11 @@ test('permission changes and synchronous navigation during permission resolution
   assert.deepEqual(ui.pickers, []);
   assert.equal(ui.current.modal, null);
   assert.equal(ui.current.notification?.kind, 'error');
-  await ui.update({ getEntryPermissions() { ui.current.navigate('root'); return {}; } });
+  assert.deepEqual(context.actions, {}, 'refused additions are no longer offered');
+  // The resolver is also asked while rendering, so it navigates only during the action's own check.
+  let acting = false;
+  await ui.update({ getEntryPermissions() { if (acting) { acting = false; ui.current.navigate('root'); } return {}; } });
+  acting = true;
   await change(() => context.actions.addFiles());
   assert.equal(ui.current.currentParent, 'root');
   assert.deepEqual(ui.pickers, []);

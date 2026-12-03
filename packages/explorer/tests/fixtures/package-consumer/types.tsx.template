@@ -13,6 +13,7 @@ import Explorer, { ExplorerPopup, ExplorerPicker, ExplorerPickerDialog, Explorer
   type ExplorerPdfInspectionLimits, type ExplorerUploadContentMetadata,
   type ExplorerFolderLoadHandler, type ExplorerFolderLoadOptions, type ExplorerFolderLoadingOptions,
   type ExplorerEntryPermissionsResolver, type ExplorerEntryPermissions,
+  findExplorerEntryPermissionDenials, checksForExplorerAction, type ExplorerEntryPermissionDenials,
   type ExplorerHandle, type ExplorerFileTarget, type ExplorerEntryTarget, type ExplorerNavigationResult,
   type ExplorerNavigationErrorCode, type ExplorerShowFileOptions,
   type ExplorerDetailsColumn, type ExplorerDetailsColumnWidths, type ExplorerViewOptions,
@@ -162,8 +163,12 @@ function navigateFromHost() {
 }
 const onRefresh: ExplorerRefreshHandler = async () => entries;
 const onSave: ExplorerSaveHandler = payload => payload.entries;
-const getEntryPermissions: ExplorerEntryPermissionsResolver = entry => entry.kind === "root" ? undefined
-  : { delete: { allowed: false, message: "編集中です" }, save: false };
+const getEntryPermissions: ExplorerEntryPermissionsResolver = entry => entry.kind === "root"
+  ? { createFolder: { allowed: false, appliesTo: ["destination"] } }
+  : { delete: { allowed: false, message: "編集中です" }, save: false, rename: { allowed: false, appliesTo: ["self"] } };
+const refusedForOwnToolbar: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(entries,
+  checksForExplorerAction(entries, { action: "delete", ids: entries.map(entry => entry.id) }), getEntryPermissions, { maxEntriesBelow: 2000 });
+const deleteRefusal: string | undefined = refusedForOwnToolbar.delete?.message;
 // @ts-expect-error Permission lookup reads current host state synchronously.
 const asyncPermissions: ExplorerEntryPermissionsResolver = async () => ({ delete: false });
 // @ts-expect-error Permission operations are strictly named.
@@ -316,7 +321,7 @@ function useConsumerDraft() {
   const busy: boolean = draft.refreshing;
   return { result, busy, session: createExplorerUploadSession() };
 }
-void [readOnly, popup, submitSearch, richSearchView, streamingSearchView, partialSearchView, promisedStream, invalidStream, asyncSearchResultRenderer, missingSearchEntry, wrongSearchTrigger, wrongSearchResult, incompleteSearchBatch, wrongSizeExtension, wrongExtensionSize, rejected, wrongFeature, legacyProps, rejectSearchMutation, useConsumerDraft, navigateFromHost, asyncPermissions, invalidPermissions];
+void [readOnly, popup, submitSearch, richSearchView, streamingSearchView, partialSearchView, promisedStream, invalidStream, asyncSearchResultRenderer, missingSearchEntry, wrongSearchTrigger, wrongSearchResult, incompleteSearchBatch, wrongSizeExtension, wrongExtensionSize, rejected, wrongFeature, legacyProps, rejectSearchMutation, useConsumerDraft, navigateFromHost, asyncPermissions, invalidPermissions, deleteRefusal];
 
 // Responsive presentation is available from the public UI entry in package and copy consumers.
 import type { ResponsiveLayout as ConsumerLayout, ExplorerProps as MobileViewProps } from "__LIBRARY_IMPORT__";
@@ -331,3 +336,29 @@ const independentRename: ExplorerProps = { initialEntries: entries, features: { 
 // @ts-expect-error Folder rename is a boolean switch.
 const invalidRenameKind: ExplorerProps = { initialEntries: entries, features: { renameFolders: "disabled" } };
 void [independentRename, invalidRenameKind];
+
+// Host commands in the header, host drops, and attributes for placeholder documents.
+import type { ExplorerHeaderItemProvider, ExplorerHeaderItem, ExplorerExternalDropOptions, ExplorerContextMenuProvider,
+  ExplorerEntryAttributes, ExplorerProps as HostExtensionProps } from "__EXPLORER_IMPORT__";
+const sheetAttributes: ExplorerEntryAttributes = { provider: "google-sheets" };
+const headerItems: ExplorerHeaderItemProvider = context => [
+  { id: "share", label: "共有", disabled: context.selectedEntries.length !== 1, title: "1件選択してください", onSelect() {} },
+  { id: "export", label: "書き出し", items: [{ id: "csv", label: "CSV", onSelect() {} }] },
+  { id: "audit", label: "操作履歴", placement: "menu", onSelect() {} },
+];
+const addDocuments: ExplorerContextMenuProvider = context => {
+  if (context.target.kind !== "background" || context.target.parentId === null) return [];
+  const parent = context.target.parentId;
+  return [{ id: "new-sheet", label: "スプレッドシートを追加", placement: "create",
+    onSelect: () => ({ change: { type: "action", action: { action: "createFile", name: "無題.xlsx", parent, attributes: sheetAttributes } } }) }];
+};
+const attachmentDrop: ExplorerExternalDropOptions = { types: ["application/x-myapp-attachment"],
+  onDrop: context => [new File([context.data["application/x-myapp-attachment"]], "添付.txt")] };
+const hostExtensions: HostExtensionProps = { initialEntries: entries, getHeaderItems: headerItems, getContextMenuItems: addDocuments, externalDrop: attachmentDrop };
+const hostExtensionView = <Explorer {...hostExtensions} />;
+const hostExtensionPopup = <ExplorerPopup {...hostExtensions} renderTrigger={() => null} />;
+// @ts-expect-error A dropdown has a list instead of an action.
+const invalidHeaderItem: ExplorerHeaderItem = { id: "export", label: "書き出し", items: [], onSelect() {} };
+// @ts-expect-error A registration needs its handler.
+const invalidDrop: ExplorerExternalDropOptions = { types: ["text/uri-list"] };
+void [hostExtensionView, hostExtensionPopup, invalidHeaderItem, invalidDrop];

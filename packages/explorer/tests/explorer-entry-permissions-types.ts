@@ -1,5 +1,6 @@
 import {
   assertExplorerEntryPermissions,
+  findExplorerEntryPermissionDenials,
   checksForExplorerAction,
   checksForExplorerChanges,
   ExplorerOperationDeniedError,
@@ -10,8 +11,16 @@ import {
   type ExplorerEntryPermissionsResolver,
   type ExplorerEntryPermissionTarget,
   type ExplorerEntryPermissionCheck,
+  type ExplorerEntryPermissionScope,
+  type ExplorerEntryPermissionDenial,
+  type ExplorerEntryPermissionDenials,
+  type ExplorerEntryPermissionDenialOptions,
 } from "../src/model-entry";
-import type { ExplorerEntryPermissionsResolver as UIResolver, ExplorerProps, ExplorerPopupProps } from "../src";
+import {
+  findExplorerEntryPermissionDenials as uiFindDenials,
+  type ExplorerEntryPermissionsResolver as UIResolver, type ExplorerEntryPermissionScope as UIScope,
+  type ExplorerEntryPermissionDenials as UIDenials, type ExplorerProps, type ExplorerPopupProps,
+} from "../src";
 
 export const operation: ExplorerEntryOperation = "save";
 export const denial: ExplorerEntryPermission = { allowed: false, message: "別の利用者が編集中です" };
@@ -23,6 +32,15 @@ export const uiResolver: UIResolver = resolver;
 export const props: ExplorerProps = { initialEntries: [], onSave: () => {}, getEntryPermissions: resolver };
 export const popup: Pick<ExplorerPopupProps, "getEntryPermissions"> = { getEntryPermissions: resolver };
 export const check: ExplorerEntryPermissionCheck = { id: "folder", operation: "download", recursive: true };
+export const destinationCheck: ExplorerEntryPermissionCheck = { id: "folder", operation: "move", destination: true };
+export const scope: ExplorerEntryPermissionScope = "destination";
+export const uiScope: UIScope = scope;
+export const ownOnly: ExplorerEntryPermission = { allowed: false, message: "固定フォルダです", appliesTo: ["self"] };
+const scopes: readonly ExplorerEntryPermissionScope[] = ["self", "destination", "descendants"];
+export const everywhere: ExplorerEntryPermission = { allowed: false, appliesTo: scopes };
+export const scopedResolver: ExplorerEntryPermissionsResolver = target => target.kind === "root"
+  ? { createFolder: { allowed: false, appliesTo: ["destination"] } }
+  : { rename: ownOnly, move: { allowed: false, appliesTo: ["self", "destination"] } };
 
 export function checkEntries(entries: ExplorerEntry[]) {
   assertExplorerEntryPermissions(entries, [check], resolver);
@@ -31,6 +49,23 @@ export function checkEntries(entries: ExplorerEntry[]) {
   const error = new ExplorerOperationDeniedError("folder", "delete", "削除できません");
   const errorOperation: ExplorerEntryOperation = error.operation;
   return { actionChecks, changesChecks, errorOperation };
+}
+
+export function findDenials(entries: ExplorerEntry[]) {
+  const denials: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(entries, [check, destinationCheck], resolver);
+  const refusal: ExplorerEntryPermissionDenial | undefined = denials.download;
+  const reason: string | undefined = refusal?.message;
+  const refusedOperation: ExplorerEntryOperation | undefined = refusal?.operation;
+  const options: ExplorerEntryPermissionDenialOptions = { maxEntriesBelow: 2000 };
+  const bounded: UIDenials = uiFindDenials(entries, [check], uiResolver, options);
+  const unrestricted: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(entries, [check]);
+  // @ts-expect-error A refusal is read, not edited.
+  if (refusal) refusal.message = "changed";
+  // @ts-expect-error Only checked operation names are keys.
+  void denials.open;
+  // @ts-expect-error The bound is a number of entries.
+  findExplorerEntryPermissionDenials(entries, [check], resolver, { maxEntriesBelow: "all" });
+  return { reason, refusedOperation, bounded, unrestricted, entryId: refusal?.entryId };
 }
 
 // @ts-expect-error Entry permissions are synchronous to recheck current host state at execution.
@@ -43,6 +78,12 @@ export const invalidDecision: ExplorerEntryPermission = { message: "ロック中
 export const unsupported: ExplorerEntryOperation = "edit";
 // @ts-expect-error Only known operations can appear in the map.
 export const unsupportedMap: ExplorerEntryPermissions = { erase: false };
+// @ts-expect-error Only the three documented uses can be named.
+export const unsupportedScope: ExplorerEntryPermission = { allowed: false, appliesTo: ["ancestor"] };
+// @ts-expect-error The uses are a list, not a single name.
+export const singleScope: ExplorerEntryPermission = { allowed: false, appliesTo: "self" };
+// @ts-expect-error A destination check is a boolean flag.
+export const invalidDestination: ExplorerEntryPermissionCheck = { id: "folder", operation: "move", destination: "folder" };
 // @ts-expect-error Messages are plain strings.
 export const invalidMessage: ExplorerEntryPermission = { allowed: false, message: 123 };
 

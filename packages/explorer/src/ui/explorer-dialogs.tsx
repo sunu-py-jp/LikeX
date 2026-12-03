@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
+import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import { FileIcon } from "./explorer-file-icon";
 import { useExplorerTheme } from "./explorer-theme";
 import { useExplorerDom } from "./explorer-dom-context";
@@ -202,7 +203,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
     selectionOptions,
     readOnly,
     canRefresh,
-  } = useExplorerFields("rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "openEntry", "download", "externalDownload", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh");
+    fileActivationEnabled,
+  } = useExplorerFields("rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "openEntry", "download", "externalDownload", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh", "fileActivationEnabled");
   const entryIndex = getEntryIndex(entries);
   const destinations = useMemo(() => {
     if (modal?.type !== "move" && modal?.type !== "copy") return [];
@@ -212,6 +214,15 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
   const detailsSize = useMemo(() => details?.kind === "folder"
     ? subtreeEntries(entries, details.id).reduce((sum, entry) => sum + entry.size, 0)
     : details?.size ?? 0, [entries, details]);
+  const detailsId = details?.id, previewId = preview?.id;
+  const detailsTarget = useMemo(() => detailsId === undefined ? undefined : [detailsId], [detailsId]);
+  const previewTarget = useMemo(() => previewId === undefined ? undefined : [previewId], [previewId]);
+  // Opening a file from its details is refused only where it opens the preview.
+  const refusedForDetails = useExplorerOperationDenials({
+    download: features.download ? detailsTarget : undefined,
+    preview: details?.kind === "file" && features.preview && !fileActivationEnabled ? detailsTarget : undefined,
+  });
+  const refusedPreviewDownload = useExplorerOperationDenials({ download: features.download ? previewTarget : undefined }).download;
   const nameId = useId();
   const isCreation = modal?.type === "create" || modal?.type === "createFile";
   const nameLabel = modal?.type === "createFile" ? "ファイル名" : "フォルダ名";
@@ -601,6 +612,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                 <button
                   type="button"
                   className={`${primaryClass} lxe:mb-2.5 lxe:w-full`}
+                  disabled={!!refusedForDetails.preview}
+                  title={refusedForDetails.preview}
                   onClick={() => {
                     setDetailId(null);
                     openEntry(details);
@@ -614,6 +627,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                 <button
                   type="button"
                   className={`${buttonClass} lxe:mb-2.5 lxe:w-full`}
+                  disabled={!!refusedForDetails.download}
+                  title={refusedForDetails.download}
                   onClick={() => void download(details)}
                 >
                   <ArrowDownToLine size={16} aria-hidden="true" />
@@ -657,7 +672,7 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                 entries={entries}
                 entry={preview}
                 readFile={readFile}
-                allowDownload={features.download}
+                allowDownload={features.download && !refusedPreviewDownload}
                 renderPreview={renderPreview}
                 resolvePreviewSource={resolvePreviewSource}
                 previewOptions={previewOptions}
@@ -670,6 +685,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                   <button
                     type="button"
                     className={buttonClass}
+                    disabled={!!refusedPreviewDownload}
+                    title={refusedPreviewDownload}
                     onClick={() => void download(preview)}
                   >
                     <ArrowDownToLine size={16} aria-hidden="true" />

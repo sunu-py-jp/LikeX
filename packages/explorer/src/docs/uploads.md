@@ -82,6 +82,111 @@
 
 OSからの追加とExplorer内のコピー・切り取りは、[コピー・切り取り・貼り付け](./clipboard.md)にまとめています。
 
+<a id="external-drop"></a>
+
+## 親アプリの要素からドロップで追加する
+
+PCのファイル・フォルダのドロップは標準で取り込めます。これに加えて `externalDrop` を指定すると、親アプリが自分で描画している要素（添付ファイルの一覧、検索結果のカード、メールの添付など）からのドラッグも、ファイルのドロップと同じように受け取れます。`Explorer` と `ExplorerPopup` で使えます。
+
+仕組みは次のとおりです。
+
+1. 親アプリのドラッグ元が、`dragstart` で独自の種類（MIMEタイプ形式の名前）のデータを `DataTransfer` に入れる
+2. その種類を `externalDrop.types` に登録する
+3. Explorerが、ドラッグ中に登録済みの種類を検知し、ファイルのドラッグと同じ表示・判定を行う
+4. ドロップされたら `externalDrop.onDrop` を呼び、親が追加する `File` の配列を返す
+5. 返したファイルを、通常のアップロードと同じ検証・確認を通して下書きへ追加する
+
+```tsx
+import { Explorer, type ExplorerExternalDropOptions } from "@likex/explorer";
+
+const ATTACHMENT = "application/x-myapp-attachment";
+
+// 親アプリ側のドラッグ元
+function AttachmentChip({ attachment }: { attachment: { id: string; name: string } }) {
+  return <div draggable onDragStart={event => {
+    event.dataTransfer.setData(ATTACHMENT, JSON.stringify({ id: attachment.id }));
+    event.dataTransfer.effectAllowed = "copy";
+  }}>{attachment.name}</div>;
+}
+
+const externalDrop: ExplorerExternalDropOptions = {
+  types: [ATTACHMENT],
+  async onDrop(context, { signal }) {
+    const { id } = JSON.parse(context.data[ATTACHMENT]) as { id: string };
+    // 本体の取得と認証は利用側が担当します。
+    const response = await fetch(`/api/attachments/${encodeURIComponent(id)}`, { signal });
+    if (!response.ok) throw new Error("添付ファイルを取得できませんでした");
+    const name = decodeURIComponent(response.headers.get("X-File-Name") ?? "添付ファイル");
+    return [new File([await response.blob()], name, { type: response.headers.get("Content-Type") ?? "" })];
+  },
+};
+
+<Explorer initialEntries={initialEntries} onSave={save} externalDrop={externalDrop} />;
+```
+
+`/api/attachments` は利用側で実装するサンプルです。ドラッグ元の要素・本体の取得・認証はライブラリに含まれません。
+
+### ドラッグ中の検知
+
+ブラウザーは、ドラッグ中には `DataTransfer` に入っている**種類の名前**だけを公開し、中身はドロップの瞬間まで読めません。そのため、検知の手掛かりは `types` に登録した名前です。
+
+- 登録した種類を含むドラッグは、PCのファイルと同じように扱います。一覧では「ここにドロップして追加」を表示し、フォルダの行・カード、左のツリー、パンくずを追加先として強調します。カーソルはコピーの表示になり、表示領域の端では自動スクロールします。
+- 読み取り専用、`features.uploadFiles` と `uploadFolders` の両方が無効、お気に入り・最近の一覧では受け付けません。ファイルの上など追加先にならない場所でも受け付けません。
+- 登録していない種類のドラッグには反応せず、親ページの通常の動作に任せます。
+- Explorerはドロップの効果を「コピー」として受け付けます。ドラッグ元で `effectAllowed` を指定する場合は `"copy"`・`"copyMove"`・`"all"` など、コピーを含む値にしてください。`"move"` や `"link"` だけを許可すると、ブラウザーがドロップを禁止します。
+- 種類の名前は、ブラウザーの扱いに合わせて小文字で比較します。`"Files"` とExplorer内部の `"application/x-explorer"` は登録しても無視します。
+- `"text/plain"` や `"text/uri-list"` のような一般的な種類を登録すると、ページ内のテキスト選択やリンクのドラッグにも反応します。親アプリ専用の名前（`application/x-<アプリ名>-<対象>`）を使ってください。
+
+1回のドラッグに複数の種類が含まれる場合の優先順位は次のとおりです。
+
+| ドラッグに含まれるもの | 扱い |
+| --- | --- |
+| Explorer内の項目のドラッグ | 常に通常の移動・コピー。登録した種類が一緒に入っていても `onDrop` は呼びません。 |
+| 登録した種類（＋ブラウザーが付けたファイル） | `onDrop` を呼びます。画像要素のドラッグなどでブラウザーが自動的に付けるファイルは使いません。 |
+| PCのファイル・フォルダだけ | 従来どおり直接取り込みます。 |
+
+### onDropの契約
+
+```ts
+type ExplorerExternalDropOptions = {
+  types: readonly string[];
+  onDrop(context: ExplorerExternalDropContext, operation: { requestId: string; signal: AbortSignal }):
+    readonly File[] | void | Promise<readonly File[] | void>;
+};
+```
+
+| `context` | 内容 |
+| --- | --- |
+| `data` | 登録した種類のうち、ドロップに含まれていたものの文字列。`{ [種類]: string }`。登録していない種類は渡しません。 |
+| `parentId` | 追加先。`"root"` またはフォルダのID。フォルダの上にドロップした場合はそのフォルダ、一覧の空白では開いているフォルダです。 |
+| `location` | ドロップ時に表示していた一覧。ツリーやパンくずへのドロップでは追加先と異なります。 |
+| `tabId` / `windowId` | ドロップを受けたタブとウィンドウ。 |
+| `container` | ドロップを受けたExplorerのDOM要素。親の確認ダイアログの表示先に使えます。 |
+
+- 追加する `File` の配列を返します。`webkitRelativePath` を持つ `File` はフォルダ取り込みとして階層を作ります。
+- 何も追加しない場合は、戻り値なし（`void`）または `[]` を返します。通知は出しません。
+- `File` の配列以外を返した場合と、例外・Promiseのrejectは、エラーとして通知し、何も追加しません。親のダイアログがキャンセルされた場合は `throw new DOMException("キャンセル", "AbortError")` とすると、通知なしで終了します。
+- 追加先はドロップした時点で固定します。準備中に利用者が別のフォルダへ移動しても変わりません。
+
+返されたファイルは [`ref.upload()`](./api-reference.md#mounted-commands) と同じ経路で追加します。拡張子・サイズ・件数の制限、再生時間やページ数の内容検査、同名ファイルの上書き確認、編集許可（`onEditRequest`）、`getEntryPermissions`、`upload` / `change` イベントを通常のアップロードと共用します。追加は保存までクライアント内の下書きです。
+
+`onDrop` が返す直前にも、現在の設定を確認します。準備中に読み取り専用になった・対応するアップロード機能が無効になった・追加先のフォルダが削除された場合は、追加せずエラーを通知します。フォルダ階層を持つファイルには `features.uploadFolders`、それ以外には `features.uploadFiles` が必要です。
+
+### 準備中の表示と中止
+
+`onDrop` がPromiseを返している間は、右下に「ドロップした項目を準備しています」と「中止」を表示します。この間は、ほかの取り込みと同じく同じワークスペースの保存を待たせます（`save()` は `false`）。フォルダの移動や選択は続けられます。
+
+次の場合は `signal` をabortし、遅れて届いた結果は追加しません。通信には `signal` を渡してください。
+
+- 進捗メッセージの「中止」
+- 準備中の新しいドロップ・貼り付け・アップロード（新しい方を優先します）
+- 読み取り専用への変更、保存・破棄・再読み込みによる編集セッションの終了
+- Explorerのアンマウント、ウィンドウを閉じる操作
+
+処理が正常に終わった後も `signal` はabort済みになります。`onDrop` を抜けた後に続ける処理へ `signal` を使い回さないでください。
+
+選択専用の `ExplorerPicker` / `ExplorerPickerDialog` は `externalDrop` を受け取りません。
+
 <a id="upload-restrictions"></a>
 
 ## アップロードの拡張子・サイズ・件数を制限する

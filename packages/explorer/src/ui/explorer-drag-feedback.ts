@@ -48,13 +48,13 @@ export function createExplorerViewportScroller(host: HTMLElement, axes: "x" | "y
 }
 
 /** View-only native DND scrolling. Hosts opt in explicitly, so the page never scrolls. */
-export function installExplorerDragAutoScroll(root: HTMLElement): () => void {
+export function installExplorerDragAutoScroll(root: HTMLElement, hostTypes: readonly string[] = []): () => void {
   const ownerDocument = root.ownerDocument, view = ownerDocument.defaultView;
   if (!view || typeof view.requestAnimationFrame !== "function") return () => {};
   let host: HTMLElement | null = null, scroller: ReturnType<typeof createExplorerViewportScroller> | null = null;
   const stop = () => { scroller?.stop(); scroller = null; host = null; };
   function track(event: DragEvent) {
-    if (!event.dataTransfer?.types.some(type => type === "application/x-explorer" || type === "Files")) return;
+    if (!event.dataTransfer?.types.some(type => type === "application/x-explorer" || type === "Files" || hostTypes.includes(type.toLowerCase()))) return;
     const target = event.target as Element | null;
     const candidate = target?.closest?.<HTMLElement>("[data-explorer-drag-scroll]");
     if (candidate && root.contains(candidate) && candidate !== host) {

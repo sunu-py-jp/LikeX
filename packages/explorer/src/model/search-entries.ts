@@ -1,6 +1,7 @@
 import { createDraftSnapshot, type ExplorerEntry, type ExplorerSnapshot } from "./draft";
 import { getEntryIndex } from "./entry-index";
 import { normalizeEntryName } from "./entries";
+import { normalizeEntryAttributes } from "./attributes";
 
 const MAX_ENTRIES = 100_000;
 const MAX_TEXT_LENGTH = 5_000_000;
@@ -53,8 +54,13 @@ export function prepareExplorerSearchEntries(entries: readonly ExplorerEntry[]):
         source = Object.freeze({ kind: "local", file });
       } else throw new Error("検索結果のファイル参照が正しくありません");
     }
+    // Optional host data. It has its own size limits, apart from the text budget of the result.
+    const inputAttributes = properties.attributes;
+    if (inputAttributes && !("value" in inputAttributes)) throw new Error("検索結果の項目の属性が正しくありません");
+    const attributes = normalizeEntryAttributes(inputAttributes?.value);
     return Object.freeze({ id, parent, name, kind, size, favorite,
-      mime: text(field(properties, "mime")), createdAt: text(field(properties, "createdAt")), updatedAt: text(field(properties, "updatedAt")), source });
+      mime: text(field(properties, "mime")), createdAt: text(field(properties, "createdAt")), updatedAt: text(field(properties, "updatedAt")), source,
+      ...(attributes ? { attributes } : {}) });
   });
   return Object.freeze({ entries: Object.freeze(copied), textLength });
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ContextMenuItem, ContextMenuProvider } from "../core";
+import { resolveContextMenuItems, type ContextMenuItem } from "../core";
 import type { ExplorerAction, ExplorerEntry } from "./draft";
 import type { ExplorerItemInfo } from "./item-info";
 import type { ExplorerLocationInfo } from "./events";
@@ -27,8 +27,23 @@ export type ExplorerContextMenuChange =
   | Readonly<{ type: "action"; action: ExplorerAction }>
   | Readonly<{ type: "upload"; files: readonly File[]; parentId: string }>;
 
-export type ExplorerContextMenuItem = ContextMenuItem<ExplorerContextMenuContext, ExplorerContextMenuChange, ReactNode>;
-export type ExplorerContextMenuProvider = ContextMenuProvider<ExplorerContextMenuContext, ExplorerContextMenuChange, ReactNode>;
+/** "create" joins the creation group of the empty-space menu. Entry menus keep every item in provider order. */
+export type ExplorerContextMenuPlacement = "create";
+export type ExplorerContextMenuItem = ContextMenuItem<ExplorerContextMenuContext, ExplorerContextMenuChange, ReactNode> &
+  Readonly<{ placement?: ExplorerContextMenuPlacement }>;
+/** Runs synchronously when a menu opens; return [] when no items apply. */
+export type ExplorerContextMenuProvider = (context: ExplorerContextMenuContext) => readonly ExplorerContextMenuItem[];
+
+/** The shared item checks, plus the Explorer-only placement. */
+export function resolveExplorerContextMenuItems(provider: ExplorerContextMenuProvider | undefined,
+  context: ExplorerContextMenuContext): readonly ExplorerContextMenuItem[] {
+  const items: readonly ExplorerContextMenuItem[] = resolveContextMenuItems(provider, context);
+  for (const item of items) {
+    if (item.placement !== undefined && item.placement !== "create")
+      throw new Error("メニュー項目の配置（placement）が正しくありません");
+  }
+  return items;
+}
 
 /** Validate IDs against the current draft; never redirect to the current selection. */
 export function validateExplorerContextMenuTarget(context: ExplorerContextMenuContext, change: ExplorerContextMenuChange, entries: readonly ExplorerEntry[]) {

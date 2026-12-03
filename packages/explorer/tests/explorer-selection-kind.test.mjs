@@ -167,10 +167,13 @@ test('picker file activation uses double-click and Enter even when preview is di
   assert.equal(hook.current.fileActivationEnabled, true);
   await change(() => getRow(hook, 'alpha').props.onClick(mouse()));
   assert.deepEqual(activated, []);
+  // Menus and buttons ask while they render, to show what is refused, for example when the
+  // selection moves. Activation itself asks nothing and is not stopped by the refused preview.
+  const asked = permissions.length;
   await change(() => getRow(hook, 'alpha').props.onDoubleClick(mouse({ detail: 2 })));
+  assert.equal(permissions.length, asked);
   await change(() => hook.current.rowKey(key('Enter'), getEntry(hook, 'beta')));
   assert.deepEqual(activated, ['alpha', 'beta']);
-  assert.deepEqual(permissions, []);
   assert.deepEqual(previews, []);
   await hook.update({ selection: { kind: 'folder' } });
   await change(() => hook.current.openEntry(getEntry(hook, 'alpha')));

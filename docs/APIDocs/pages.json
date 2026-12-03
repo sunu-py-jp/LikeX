@@ -154,7 +154,11 @@
       "ExplorerSavePayload",
       "source",
       "parent",
-      "extension"
+      "extension",
+      "attributes",
+      "ExplorerEntryAttributes",
+      "ExplorerAttributeValue",
+      "属性"
     ],
     "headings": [
       {
@@ -170,6 +174,11 @@
       {
         "id": "idパス本体参照の違い",
         "title": "ID・パス・本体参照の違い",
+        "depth": 2
+      },
+      {
+        "id": "親アプリ固有の属性attributes",
+        "title": "親アプリ固有の属性（attributes）",
         "depth": 2
       },
       {
@@ -240,7 +249,13 @@
       "maxTotalFiles",
       "invalidFileBehavior",
       "未保存",
-      "青い点"
+      "青い点",
+      "externalDrop",
+      "ExplorerExternalDropOptions",
+      "ExplorerExternalDropContext",
+      "onDrop",
+      "DataTransfer",
+      "ドラッグ＆ドロップ"
     ],
     "headings": [
       {
@@ -257,6 +272,26 @@
         "id": "コピーしたファイルフォルダの貼り付け",
         "title": "コピーしたファイル・フォルダの貼り付け",
         "depth": 2
+      },
+      {
+        "id": "親アプリの要素からドロップで追加する",
+        "title": "親アプリの要素からドロップで追加する",
+        "depth": 2
+      },
+      {
+        "id": "ドラッグ中の検知",
+        "title": "ドラッグ中の検知",
+        "depth": 3
+      },
+      {
+        "id": "ondropの契約",
+        "title": "onDropの契約",
+        "depth": 3
+      },
+      {
+        "id": "準備中の表示と中止",
+        "title": "準備中の表示と中止",
+        "depth": 3
       },
       {
         "id": "アップロードの拡張子サイズ件数を制限する",
@@ -1298,11 +1333,20 @@
       "ExplorerEntryPermission",
       "ExplorerEntryOperation",
       "ExplorerEntryPermissionTarget",
+      "ExplorerEntryPermissionScope",
+      "appliesTo",
       "ExplorerOperationDeniedError",
       "assertExplorerEntryPermissions",
+      "findExplorerEntryPermissionDenials",
+      "ExplorerEntryPermissionDenials",
+      "maxEntriesBelow",
       "checksForExplorerAction",
       "checksForExplorerChanges",
       "ファイル単位",
+      "フォルダ単位",
+      "フォルダ権限",
+      "グレーアウト",
+      "無効表示",
       "排他制御"
     ],
     "headings": [
@@ -1322,8 +1366,33 @@
         "depth": 2
       },
       {
-        "id": "表示と外部プレビュー",
-        "title": "表示と外部プレビュー",
+        "id": "フォルダ単位の権限拒否を適用する場面を絞る",
+        "title": "フォルダ単位の権限：拒否を適用する場面を絞る",
+        "depth": 2
+      },
+      {
+        "id": "フォルダ自体は固定し中身は自由にする",
+        "title": "フォルダ自体は固定し、中身は自由にする",
+        "depth": 3
+      },
+      {
+        "id": "最上位への追加だけを禁止する",
+        "title": "最上位への追加だけを禁止する",
+        "depth": 3
+      },
+      {
+        "id": "閲覧のみのフォルダの中に編集できるフォルダを置く",
+        "title": "閲覧のみのフォルダの中に、編集できるフォルダを置く",
+        "depth": 3
+      },
+      {
+        "id": "メニューとボタンでの表示",
+        "title": "メニューとボタンでの表示",
+        "depth": 2
+      },
+      {
+        "id": "エラーの表示と外部プレビュー",
+        "title": "エラーの表示と外部プレビュー",
         "depth": 2
       },
       {
@@ -1335,6 +1404,16 @@
         "id": "画面なしのapi",
         "title": "画面なしのAPI",
         "depth": 2
+      },
+      {
+        "id": "拒否される操作を事前に調べる",
+        "title": "拒否される操作を事前に調べる",
+        "depth": 3
+      },
+      {
+        "id": "確認対象の形",
+        "title": "確認対象の形",
+        "depth": 3
       }
     ]
   },
@@ -1356,9 +1435,26 @@
       "contextMenuExecutionMode",
       "block",
       "confirm",
-      "reject-if-changed"
+      "reject-if-changed",
+      "ExplorerContextMenuPlacement",
+      "placement",
+      "create",
+      "attributes",
+      "Googleスプレッドシート",
+      "Googleドキュメント",
+      "Googleスライド"
     ],
     "headings": [
+      {
+        "id": "空白のメニューに作成項目を追加する",
+        "title": "空白のメニューに作成項目を追加する",
+        "depth": 2
+      },
+      {
+        "id": "例-googleスプレッドシートを追加し保存時にexcelとして取り込む",
+        "title": "例: Googleスプレッドシートを追加し、保存時にExcelとして取り込む",
+        "depth": 3
+      },
       {
         "id": "共通の実行モード",
         "title": "共通の実行モード",
@@ -1372,6 +1468,57 @@
       {
         "id": "処理と反映を分ける",
         "title": "処理と反映を分ける",
+        "depth": 2
+      }
+    ]
+  },
+  {
+    "id": "explorer/header-items",
+    "title": "ヘッダーのボタン・メニュー",
+    "component": "explorer",
+    "section": "親アプリとの連携",
+    "output": "explorer/header-items/index.html",
+    "sources": [
+      "packages/explorer/src/docs/header-items.md"
+    ],
+    "keywords": [
+      "getHeaderItems",
+      "ExplorerHeaderItemProvider",
+      "ExplorerHeaderItem",
+      "ExplorerHeaderButton",
+      "ExplorerHeaderDropdown",
+      "ExplorerHeaderAction",
+      "ExplorerHeaderItemContext",
+      "ExplorerHeaderItemPlacement",
+      "toolbar",
+      "menu",
+      "ツールバー",
+      "ボタン追加"
+    ],
+    "headings": [
+      {
+        "id": "項目の指定",
+        "title": "項目の指定",
+        "depth": 2
+      },
+      {
+        "id": "contextの情報",
+        "title": "contextの情報",
+        "depth": 2
+      },
+      {
+        "id": "押した時の処理と下書きへの反映",
+        "title": "押した時の処理と下書きへの反映",
+        "depth": 2
+      },
+      {
+        "id": "自動で無効になる場合",
+        "title": "自動で無効になる場合",
+        "depth": 2
+      },
+      {
+        "id": "表示設定イベントとの関係",
+        "title": "表示設定・イベントとの関係",
         "depth": 2
       }
     ]

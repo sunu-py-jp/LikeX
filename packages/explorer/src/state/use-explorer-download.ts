@@ -2,7 +2,7 @@
 
 import { useInsertionEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { ExplorerEntry } from "../model/draft";
-import type { ExplorerEntryPermissionCheck } from "../model/entry-permissions";
+import { checksForExplorerEntries, type ExplorerEntryPermissionCheck } from "../model/entry-permissions";
 import type { ExplorerViewEvent } from "../model/events";
 import type { ExplorerFileReader } from "../model/file-content";
 import { readEntryFile } from "../model/file-content";
@@ -62,7 +62,7 @@ export function useExplorerDownload(options: Options) {
     const entries = start.getEntries?.() ?? start.entries;
     const target = getEntryIndex(entries).byId.get(entry.id);
     if (!target) return false;
-    const assertAllowed = () => current.current.assertPermissions?.([{ id: target.id, operation: "download", recursive: true }]);
+    const assertAllowed = () => current.current.assertPermissions?.(checksForExplorerEntries([target.id], "download"));
     try { assertAllowed(); }
     catch (error) {
       start.setNotification({ kind: "error", message: error instanceof Error ? error.message : "ダウンロードが許可されていません" });

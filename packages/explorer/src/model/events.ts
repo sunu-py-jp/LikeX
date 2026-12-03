@@ -70,7 +70,8 @@ export type ExplorerDownloadRequest = ExplorerItemInfo;
 type DownloadEventContext = Readonly<{ requestId?: string; external?: boolean }>;
 
 export type ExplorerViewEvent =
-  | ContextMenuExecutionEvent
+  // "header" marks an item of getHeaderItems; context-menu items leave the source out.
+  | (ContextMenuExecutionEvent & Readonly<{ source?: "header" }>)
   | Readonly<{ type: "window"; action: "detach" | "reattach" | "close" | "blocked"; windowId: string; tabIds: readonly string[]; sourceWindowId?: string; message?: string }>
   | Readonly<{ type: "navigate"; location: ExplorerLocationInfo }>
   | Readonly<{ type: "selection"; ids: readonly string[]; entries: readonly ExplorerItemInfo[] }>

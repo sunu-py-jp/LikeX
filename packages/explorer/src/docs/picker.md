@@ -105,7 +105,7 @@ type ExplorerPickerItem = ExplorerItemInfo | ExplorerPickerRootItem;
 
 `initialEntries`・`initialPath`・`onLoadFolder`・`folderLoading`・`onSearchRequest`・`search`・`renderSearch`・`renderSearchResult`・`renderEmptyState`・テーマなど、Explorerの表示・取得契約を共有します。[遅延読み込み](./folder-loading.md)では初期キャッシュに祖先を含め、[外部検索](./search.md)では `{ hits, entries }` を返して未取得の結果も選択できます。通信や認証、選択した資料を業務データへ関連付ける処理は利用側で実装します。
 
-Pickerは読み取り専用です。選択や移動によって資料の改名・削除・保存は行いません。タブ追加・切り離し・プレビュー・ダウンロード・詳細ペイン・右クリックメニュー・項目メニューも表示しません。`onSelectionChange` に加えて `onEvent` で選択・移動などのExplorerイベントを受け取れます。確定結果は `onConfirm` で受け取ります。
+Pickerは読み取り専用です。選択や移動によって資料の改名・削除・保存は行いません。タブ追加・切り離し・プレビュー・ダウンロード・詳細ペイン・右クリックメニュー・項目メニューも表示しません。ヘッダーの追加項目（`getHeaderItems`）と親アプリの要素からのドロップ（`externalDrop`）も受け取りません。`onSelectionChange` に加えて `onEvent` で選択・移動などのExplorerイベントを受け取れます。確定結果は `onConfirm` で受け取ります。
 
 非同期の `onConfirm` がrejectした場合はエラーを表示し、ダイアログを開いたまま再試行できます。キャンセル・閉じる・選択対象の変更では `signal` がabortされ、古い確定の完了では閉じません。利用側の通信にも `signal` を渡し、完了時に確認してください。すでに外部へ保存した処理をライブラリが取り消すものではありません。
 

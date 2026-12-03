@@ -324,3 +324,46 @@ test('Activity hide cancels work and reconnect never restores a stale operation 
   assert.equal(hook.current.entries.length, 3);
   assert.equal(hook.current.entries.find(item => item.id === 'beta').name, 'Resumed.txt');
 });
+
+const backgroundProvider = handler => context => context.target.kind === 'background'
+  ? [{ id: 'add-sheet', label: 'スプレッドシートを追加', onSelect: handler }] : [];
+const sheetChange = (attributes, parent = 'root') => ({ description: '売上.xlsx を追加',
+  change: { type: 'action', action: { action: 'createFile', parent, name: '売上.xlsx', attributes } } });
+
+test('a background item creates an entry with host attributes that reach the save payload', async t => {
+  const attributes = { provider: 'google-sheets', documentId: 'doc-1' };
+  const hook = await mount(t, { contextMenuExecutionMode: 'confirm', getContextMenuItems: backgroundProvider(() => sheetChange(attributes, 'folder')) }, 'views');
+  await change(() => hook.main.navigate('folder'));
+  const menu = hook.main.getCustomContextMenu();
+  await change(() => hook.main.runCustomContextMenu(menu, menu.items[0]));
+  assert.equal(hook.main.customContextMenuState.phase, 'confirming');
+  // The plan was isolated when it was returned; later host mutations cannot change what is applied.
+  attributes.documentId = 'changed'; attributes.added = true;
+  await change(() => hook.main.confirmCustomContextMenu());
+  const created = hook.current.entries.find(item => item.name === '売上.xlsx');
+  assert.equal(created.parent, 'folder'); assert.equal(created.size, 0);
+  assert.deepEqual(created.attributes, { provider: 'google-sheets', documentId: 'doc-1' });
+  assert.equal(await hook.current.save(), true);
+  assert.deepEqual(hook.saves[0].changes.created.map(item => [item.name, item.attributes]),
+    [['売上.xlsx', { provider: 'google-sheets', documentId: 'doc-1' }]]);
+});
+
+test('invalid attributes from a menu item fail the item without changing the draft', async t => {
+  const hook = await mount(t, { getContextMenuItems: backgroundProvider(() => sheetChange(['not', 'an', 'object'])) }, 'views');
+  const menu = hook.main.getCustomContextMenu();
+  await change(() => hook.main.runCustomContextMenu(menu, menu.items[0]));
+  assert.equal(hook.current.entries.length, 3); assert.equal(hook.current.dirty, false);
+  assert.equal(hook.main.customContextMenuState.phase, 'idle');
+  assert.match(hook.events.find(event => event.type === 'context-menu' && event.status === 'error').message, /属性/);
+});
+
+test('the mounted command API creates entries with attributes like a menu item does', async t => {
+  const hook = await mount(t, {}, 'views');
+  const api = hook.workspace.commands.handle;
+  await change(async () => { assert.equal(await api.execute({ action: 'createFile', name: '企画書.docx', attributes: { provider: 'google-docs' } }), true); });
+  await change(async () => { assert.equal(await api.execute({ action: 'create', name: '共有', attributes: { provider: 'google-drive' } }), true); });
+  await change(async () => { assert.equal(await api.execute({ action: 'createFile', name: 'Bad.txt', attributes: 'text' }), false); });
+  assert.deepEqual(hook.current.entries.slice(3).map(item => [item.name, item.attributes]),
+    [['企画書.docx', { provider: 'google-docs' }], ['共有', { provider: 'google-drive' }]]);
+  assert.deepEqual(api.getEntries().find(item => item.name === '企画書.docx').attributes, { provider: 'google-docs' });
+});

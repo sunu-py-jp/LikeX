@@ -106,6 +106,46 @@ test('background custom actions remain after create and upload groups', async t 
   ]);
 });
 
+const placedItems = [
+  { id: 'sheet', label: 'スプレッドシートを追加', placement: 'create', onSelect() {} },
+  { id: 'first', label: 'AIに指示', onSelect() {} },
+  { id: 'doc', label: 'ドキュメントを追加', placement: 'create', onSelect() {} },
+];
+async function backgroundMenu(view) {
+  const root = view.renderer.root.findAllByType('mock-context-root').find(node =>
+    node.findAllByType('mock-context-content').some(content => content.props['data-explorer-background-menu']));
+  await act(async () => root.props.onOpenChange(true));
+  return root.findAllByType('mock-context-content').find(content => content.props['data-explorer-background-menu']);
+}
+
+test('create-placed items join the creation group of the empty-space menu in provider order', async t => {
+  const view = await mount(t, { getContextMenuItems: () => placedItems });
+  assert.deepEqual(tokens(await backgroundMenu(view)), [
+    '新しいファイル', '新しいフォルダ', 'スプレッドシートを追加', 'ドキュメントを追加', '|',
+    'ファイルをアップロード', 'フォルダをアップロード', '|', '貼り付け', '|', 'AIに指示',
+  ]);
+  // An entry has no creation group, so its menu keeps every custom item together.
+  assert.deepEqual(tokens(view.menu).slice(-6), ['|', 'スプレッドシートを追加', 'AIに指示', 'ドキュメントを追加', '|', '削除']);
+});
+
+test('create-placed items form the first group even when the built-in creation items are hidden', async t => {
+  const view = await mount(t, { getContextMenuItems: () => placedItems, features: { createFile: false, createFolder: false, uploadFolders: false } });
+  assert.deepEqual(tokens(await backgroundMenu(view)), [
+    'スプレッドシートを追加', 'ドキュメントを追加', '|', 'ファイルをアップロード', '|', '貼り付け', '|', 'AIに指示',
+  ]);
+  const only = await mount(t, { getContextMenuItems: () => placedItems.filter(item => item.placement), readOnly: true });
+  assert.deepEqual(tokens(await backgroundMenu(only)), ['スプレッドシートを追加', 'ドキュメントを追加']);
+});
+
+test('an unknown placement is refused when the menu opens instead of being placed by guesswork', async t => {
+  const view = await mount(t, { getContextMenuItems: context => context.target.kind === 'background'
+    ? [{ id: 'bad', label: '不正な配置', placement: 'top', onSelect() {} }] : customItems });
+  assert.deepEqual(tokens(await backgroundMenu(view)), [
+    '新しいファイル', '新しいフォルダ', '|', 'ファイルをアップロード', 'フォルダをアップロード', '|', '貼り付け',
+  ]);
+  assert.match(JSON.stringify(view.renderer.toJSON()), /メニュー項目の配置/);
+});
+
 
 async function mountSurfaces(t, supplied = {}) {
   const folder = { ...file, id: 'folder', name: '資料', kind: 'folder', mime: '', size: 0, source: null };

@@ -5,6 +5,7 @@ export {
   addFilesAsync, addFilesWithResultAsync, prepareFilesWithProgressAsync,
 } from "./draft";
 export type { ExplorerEntry, ExplorerSnapshot, ExplorerAction, ExplorerSavePayload } from "./draft";
+export type { ExplorerAttributeValue, ExplorerEntryAttributes } from "./attributes";
 export { mergeExplorerFolderEntries } from "./folder-loading";
 export { mergeExplorerSearchEntries } from "./search-entries";
 export type { ExplorerFolderLoadRequest, ExplorerFolderLoadContext, ExplorerFolderLoadHandler, ExplorerFolderLoadingOptions,
@@ -19,10 +20,11 @@ export type {
   ExplorerSearchConditions, ExplorerSearchOptions, ExplorerSearchRequest, ExplorerSearchContext,
   ExplorerSearchHit, ExplorerSearchResult, ExplorerSearchStream, ExplorerSearchBatch, ExplorerSearchPage, ExplorerSearchResponse, ExplorerSearchHandler,
 } from "./search";
-export { assertExplorerEntryPermissions, checksForExplorerAction, checksForExplorerChanges, ExplorerOperationDeniedError } from "./entry-permissions";
+export { assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, checksForExplorerChanges, ExplorerOperationDeniedError } from "./entry-permissions";
 export type {
   ExplorerEntryOperation, ExplorerEntryPermission, ExplorerEntryPermissions, ExplorerEntryPermissionTarget,
-  ExplorerEntryPermissionsResolver, ExplorerEntryPermissionCheck,
+  ExplorerEntryPermissionsResolver, ExplorerEntryPermissionCheck, ExplorerEntryPermissionScope,
+  ExplorerEntryPermissionDenial, ExplorerEntryPermissionDenials, ExplorerEntryPermissionDenialOptions,
 } from "./entry-permissions";
 export { formatExplorerPath, resolveExplorerPath } from "./path";
 export { resolveExplorerNavigation, resolveExplorerFileTargets, resolveExplorerEntryTargets, resolveExplorerContainingFolder } from "./navigation";

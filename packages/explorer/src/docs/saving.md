@@ -16,6 +16,8 @@
 
 `ExplorerEntry` の `source` は、既存本体への参照 `{ kind: "existing", id: string }`、追加したファイル `{ kind: "local", file: File }`、フォルダの `null` のいずれかです。`parent: "root"` が最上位、それ以外は親フォルダのエントリーIDです。詳細な型は公開入口からimportできます。
 
+`ExplorerEntry` の `attributes` は、親アプリ固有の値を入れる任意のJSON互換オブジェクトです。`onSave` の `entries` と `changes` にそのまま含まれ、内容が変わった項目は `changes.updated` に入ります。Explorerは値を書き換えないため、変更するのは親が返す保存結果や再取得一覧です。外部サービスの文書を指す項目を置き、保存時に実体を取得する使い方は[属性の契約](./data-model.md#entry-attributes)と[メニューからの追加例](./context-menu.md#linked-documents)を参照してください。
+
 `ExplorerEntry` の `readonly extension?: string` は後方互換のため省略できます。初期一覧・親が返す保存結果・名前変更等の操作では `name` と `kind` から再計算し、呼び出し元の古い値は採用しません。コンポーネントと `useExplorerDraft` は正規化した文字列を下書きに保持し、`onSave` の最終一覧・差分にも含めます。公開型では省略可能なままですが、実際の保存ペイロードには値を設定します。最後の拡張子を小文字・先頭の点なしで表し、`Report.PDF` は `"pdf"`、`archive.tar.gz` は `"gz"`、フォルダ・`README`・`.env` は `""` です。表示名そのものやローカル `File.name` の大文字・小文字は、この正規化では変更しません。
 
 `createdAt` / `updatedAt` は、`2026-09-06T00:00:00.000Z` のように `Z` または `+09:00` などの時差を含むISO 8601文字列で渡してください。日付はサーバー・ブラウザーとも日本時間（`Asia/Tokyo`）で表示します。

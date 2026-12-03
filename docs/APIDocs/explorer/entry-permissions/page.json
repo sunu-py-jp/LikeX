@@ -1,8 +1,8 @@
 {
   "title": "ファイルごとの操作可否",
-  "summary": "getEntryPermissionsで操作直前に項目別ルールを確認し、拒否理由を親から指定します。",
+  "summary": "getEntryPermissionsで操作直前に項目別ルールを確認し、拒否理由を親から指定します。拒否される操作はメニューとボタンで無効にして表示し、フォルダへの拒否を配下へ及ぼすかどうかも指定できます。",
   "source": "packages/explorer/src/docs/entry-permissions.md",
   "order": 145,
-  "keywords": ["getEntryPermissions", "ExplorerEntryPermissionsResolver", "ExplorerEntryPermissions", "ExplorerEntryPermission", "ExplorerEntryOperation", "ExplorerEntryPermissionTarget", "ExplorerOperationDeniedError", "assertExplorerEntryPermissions", "checksForExplorerAction", "checksForExplorerChanges", "ファイル単位", "排他制御"],
+  "keywords": ["getEntryPermissions", "ExplorerEntryPermissionsResolver", "ExplorerEntryPermissions", "ExplorerEntryPermission", "ExplorerEntryOperation", "ExplorerEntryPermissionTarget", "ExplorerEntryPermissionScope", "appliesTo", "ExplorerOperationDeniedError", "assertExplorerEntryPermissions", "findExplorerEntryPermissionDenials", "ExplorerEntryPermissionDenials", "maxEntriesBelow", "checksForExplorerAction", "checksForExplorerChanges", "ファイル単位", "フォルダ単位", "フォルダ権限", "グレーアウト", "無効表示", "排他制御"],
   "section": "親アプリとの連携"
 }

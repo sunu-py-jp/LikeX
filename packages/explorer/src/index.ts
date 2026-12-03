@@ -33,17 +33,22 @@ export { mergeExplorerFolderEntries } from "./model/folder-loading";
 export { mergeExplorerSearchEntries } from "./model/search-entries";
 export type { ExplorerFolderLoadRequest, ExplorerFolderLoadContext, ExplorerFolderLoadHandler, ExplorerFolderLoadingOptions,
   ExplorerFolderLoadOptions, ExplorerFolderLoadState, ExplorerFolderLoadEvent } from "./model/folder-loading";
-export { assertExplorerEntryPermissions, checksForExplorerAction, checksForExplorerChanges, ExplorerOperationDeniedError } from "./model/entry-permissions";
+export { assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, checksForExplorerChanges, ExplorerOperationDeniedError } from "./model/entry-permissions";
 export type {
   ExplorerEntryOperation, ExplorerEntryPermission, ExplorerEntryPermissions, ExplorerEntryPermissionTarget,
-  ExplorerEntryPermissionsResolver, ExplorerEntryPermissionCheck,
+  ExplorerEntryPermissionsResolver, ExplorerEntryPermissionCheck, ExplorerEntryPermissionScope,
+  ExplorerEntryPermissionDenial, ExplorerEntryPermissionDenials, ExplorerEntryPermissionDenialOptions,
 } from "./model/entry-permissions";
 export type { ExplorerHandle, ExplorerNotification, ExplorerNotificationDetail, ExplorerNotificationKind } from "./model/notifications";
 export type { ExplorerCommandHandle } from "./model/commands";
 export type { ExplorerEntryTarget, ExplorerFileTarget, ExplorerShowFileOptions, ExplorerNavigationHandle,
   ExplorerNavigationResult, ExplorerNavigationErrorCode } from "./model/navigation";
 export { resolveExplorerContainingFolder } from "./model/navigation";
-export type { ExplorerContextMenuContext, ExplorerContextMenuChange, ExplorerContextMenuItem, ExplorerContextMenuProvider } from "./model/context-menu";
+export type { ExplorerContextMenuContext, ExplorerContextMenuChange, ExplorerContextMenuItem, ExplorerContextMenuPlacement,
+  ExplorerContextMenuProvider } from "./model/context-menu";
+export type { ExplorerHeaderItem, ExplorerHeaderButton, ExplorerHeaderDropdown, ExplorerHeaderAction, ExplorerHeaderItemPlacement,
+  ExplorerHeaderItemContext, ExplorerHeaderItemProvider } from "./model/header-items";
+export type { ExplorerExternalDropOptions, ExplorerExternalDropContext } from "./model/external-drop";
 export type { ContextMenuExecutionMode, ResponsiveLayout, ResolvedResponsiveLayout } from "./core";
 export type {
   ExplorerSearchConditions,
@@ -116,6 +121,7 @@ export type {
   ExplorerAction,
   ExplorerSnapshot,
 } from "./model/draft";
+export type { ExplorerAttributeValue, ExplorerEntryAttributes } from "./model/attributes";
 export { useExplorerDraft } from "./state/use-explorer-draft";
 export type { ExplorerSaveHandler, ExplorerRefreshHandler, ExplorerDraftOptions, SaveHandler, RefreshHandler } from "./state/use-explorer-draft";
 export type { ExplorerFileReader, FileReader } from "./model/file-content";

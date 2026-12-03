@@ -10,7 +10,11 @@
     "ExplorerSavePayload",
     "source",
     "parent",
-    "extension"
+    "extension",
+    "attributes",
+    "ExplorerEntryAttributes",
+    "ExplorerAttributeValue",
+    "属性"
   ],
   "section": "基本"
 }

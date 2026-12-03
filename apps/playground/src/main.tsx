@@ -11,6 +11,7 @@ const demos = {
   "explorer/search": lazy(() => import("./explorer-search-demo")),
   "explorer/lazy-loading": lazy(() => import("./explorer-lazy-loading-demo")),
   "explorer/picker": lazy(() => import("./explorer-picker-demo")),
+  "explorer/host-extensions": lazy(() => import("./explorer-host-demo")),
   "explorer-preview": lazy(() => import("./explorer-preview-demo")),
   spreadsheet: lazy(() => import("./spreadsheet-demo")),
   "spreadsheet/search": lazy(() => import("./spreadsheet-search-demo")),

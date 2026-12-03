@@ -12,7 +12,14 @@
     "contextMenuExecutionMode",
     "block",
     "confirm",
-    "reject-if-changed"
+    "reject-if-changed",
+    "ExplorerContextMenuPlacement",
+    "placement",
+    "create",
+    "attributes",
+    "Googleスプレッドシート",
+    "Googleドキュメント",
+    "Googleスライド"
   ],
   "section": "親アプリとの連携",
   "screenshots": [

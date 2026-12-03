@@ -28,7 +28,7 @@ const payload = getSavePayload(baseline, changed);
 | --- | --- |
 | `createSnapshot(entries)` | ホストの一覧をコピーし、名前・ID・親参照・階層を検証します。返却配列は呼出し側が所有します。 |
 | `createDraftSnapshot(entries)` | 同じ検証に加え、項目・配列・スナップショットをfreezeします。以後は操作が返す新しいスナップショットを使います。 |
-| `applyAction(snapshot, action, uploadOptions?)` | GUIと同じ `ExplorerAction` の7操作を適用します。入力を変更せず、失敗時に途中の変更を残しません。 |
+| `applyAction(snapshot, action, uploadOptions?)` | GUIと同じ `ExplorerAction` の7操作を適用します。入力を変更せず、失敗時に途中の変更を残しません。`create` / `createFile` は `attributes` を受け取り、作成する項目に[親アプリ固有の属性](./data-model.md#entry-attributes)を付けます。 |
 | `addFiles(snapshot, files, parent, uploadOptions?, decisions?, session?)` | 取込後のスナップショットを返します。ファイルのbytesをアップロードしません。 |
 | `addFilesWithResult(...)` | `{ snapshot, result: ExplorerUploadResult }` を返します。新規・上書き・スキップ・除外件数を確認できます。 |
 | `addFilesAsync(...)` / `addFilesWithResultAsync(...)` | 内容検査を含む非同期追加。動画の既定4時間やPDF/PPTX制限はこちらを使います。最後の引数に `{ signal? }` を指定できます。[引数と例](./upload-content-limits.md#画面なしの追加と互換性) |
@@ -45,7 +45,7 @@ const payload = getSavePayload(baseline, changed);
 | `resolveExplorerPickerItems(entries, ids, options?)` | 選択する種類・単一／複数・存在・階層を検証し、`ExplorerPickerResult` としてパス付き項目またはエラーを返します。ルートの選択にも対応します。[型と使い方](./picker.md#画面なしで選択を検証する) |
 | `readEntryFile(entry, reader?)` | ローカル `File` を返すか、明示的に渡した `ExplorerFileReader` を呼びます。認証や通信の実装はホストが所有します。 |
 
-`ExplorerEntry` / `ExplorerSnapshot` / `ExplorerAction` / `ExplorerSavePayload` / `ExplorerItemInfo`、取込・パス解決の型もこの入口からimportできます。ファイル本体の `File` は不変のオブジェクトとして共有します。JSON保存形式を新設するAPIではなく、永続化や本体参照の変換はホストが担当します。
+`ExplorerEntry` / `ExplorerSnapshot` / `ExplorerAction` / `ExplorerSavePayload` / `ExplorerItemInfo`、属性の `ExplorerEntryAttributes` / `ExplorerAttributeValue`、取込・パス解決の型もこの入口からimportできます。ファイル本体の `File` は不変のオブジェクトとして共有します。JSON保存形式を新設するAPIではなく、永続化や本体参照の変換はホストが担当します。
 
 同期・非同期の取込APIもGUIと同じく、新規追加・上書きするファイルの `updatedAt` に `File.lastModified` を引き継ぎます。元の `File` は変更しません。`getSavePayload()` の最終一覧と差分にもこの値を含めます。日時が不正な場合の代替値と `createdAt` の扱いは[取り込み時の日時](./uploads.md#uploaded-file-timestamps)を参照してください。
 

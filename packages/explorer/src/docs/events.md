@@ -73,7 +73,7 @@ type ExplorerEventHandler = (event: ExplorerEvent) => void | Promise<void>;
 | `download` | 従来どおり `status: "start"` / `"success"` / `"error"` と `request: ExplorerDownloadRequest`。成功時は `result`、失敗時は `message`。`result.status: "handed-off"` はブラウザーへの引渡し、`"completed"` は親が保存完了を確認した場合です。内蔵処理の成功は `handed-off`。 |
 | `download-progress` | ダウンロード処理途中の `progress: ExplorerDownloadProgress` と対象の `request`。この通知では処理は終了しません。 |
 | `download-cancelled` | ダウンロードを取り消したときの `reason`・`message` と対象の `request`。失敗通知とは分けます。 |
-| `context-menu` | 追加メニューの `status: "start" \| "confirmation-required" \| "success" \| "cancelled" \| "error"`。実行を識別する `requestId`、項目の `itemId`・`label`、必要に応じて `message` を持ちます。[メニューの実行と反映](./context-menu.md)を参照してください。 |
+| `context-menu` | 追加メニューの `status: "start" \| "confirmation-required" \| "success" \| "cancelled" \| "error"`。実行を識別する `requestId`、項目の `itemId`・`label`、必要に応じて `message` を持ちます。[ヘッダーの追加項目](./header-items.md)から実行した場合は `source: "header"` が付き、右クリックメニューからの実行には付きません。[メニューの実行と反映](./context-menu.md)を参照してください。 |
 | `window` | `action: "detach"` / `"reattach"` / `"close"` / `"blocked"` と `windowId`・`tabIds`。起動確認後の切り離し・明示的な復帰・子のタブ終了・ポップアップのブロックや起動失敗を通知します。`detach` / `blocked` には `sourceWindowId` も含み、説明用の `message` を含む場合があります。 |
 
 `onEvent` の `navigate`・`selection`・`tabs`・`view`・`details` は初回マウント時には通知せず、その後の状態変化を通知します。初期選択も受け取る場合は上記の `onSelectionChange` を使います。操作に伴って複数のイベントが届く場合があります。イベント内の項目情報は `ExplorerItemInfo` で、要求時点の表示パスと本体参照を含みます。フォルダの `extension` は空文字です。`save` の `start.payload` は通常の `ExplorerSavePayload` です。

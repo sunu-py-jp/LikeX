@@ -5,7 +5,7 @@ import {
   createExplorerUploadSession, ExplorerUploadConflictError, getSavePayload, hasChanges,
   ExplorerUploadValidationError, ExplorerUploadInspectionRequiredError,
   EXPLORER_DEFAULT_MAX_VIDEO_DURATION_SECONDS, describeEntries, resolveExplorerEntryTargets, readEntryFile,
-  assertExplorerEntryPermissions, checksForExplorerAction, ExplorerOperationDeniedError,
+  assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, ExplorerOperationDeniedError,
   resolveExplorerSearchHits, resolveExplorerSearchIds,
   mergeExplorerFolderEntries, mergeExplorerSearchEntries,
   inspectExplorerUploadFile, EXPLORER_DEFAULT_PDF_INSPECTION_LIMITS,
@@ -61,6 +61,14 @@ assert.throws(() => assertExplorerEntryPermissions(added.snapshot.entries, permi
   error => error instanceof ExplorerOperationDeniedError && error.entryId === id && error.operation === 'delete' && error.message === '編集中です');
 locked = false;
 assertExplorerEntryPermissions(added.snapshot.entries, permissionChecks, getEntryPermissions);
+const protectParent = entry => entry.id === parent ? { delete: { allowed: false, appliesTo: ['self'] } } : undefined;
+assert.throws(() => assertExplorerEntryPermissions(added.snapshot.entries, permissionChecks, protectParent),
+  error => error instanceof ExplorerOperationDeniedError && error.entryId === parent && error.operation === 'delete');
+assertExplorerEntryPermissions(added.snapshot.entries,
+  checksForExplorerAction(added.snapshot.entries, { action: 'delete', ids: [id] }), protectParent);
+assert.deepEqual(findExplorerEntryPermissionDenials(added.snapshot.entries, permissionChecks, protectParent, { maxEntriesBelow: 100 }),
+  { delete: { entryId: parent, operation: 'delete', message: `「${added.snapshot.entries.find(entry => entry.id === parent).name}」の削除は許可されていません` } });
+assert.deepEqual(findExplorerEntryPermissionDenials(added.snapshot.entries, permissionChecks, getEntryPermissions), {});
 assert.equal(added.result.addedCount, 1);
 assert.equal(await (await readEntryFile(added.snapshot.entries.find(entry => entry.id === id))).text(), 'first');
 assert.equal(hasChanges(baseline, added.snapshot), true);
@@ -128,6 +136,11 @@ const pdfResult = await addFilesWithResultAsync(baseline, [pdfFile], 'root', {
 assert.equal(pdfResult.result.addedCount, 1);
 assert.equal(pdfResult.snapshot.entries[0].source.file, pdfFile);
 assert.deepEqual(baseline.entries, []);
+// A placeholder for a document that the host fetches when it saves.
+const linkedSheet = applyAction(baseline, { action: 'createFile', name: '売上.xlsx', attributes: { provider: 'google-sheets', documentId: 'sheet-1' } });
+assert.deepEqual(getSavePayload(baseline, linkedSheet).changes.created.map(entry => [entry.name, entry.size, entry.attributes]),
+  [['売上.xlsx', 0, { provider: 'google-sheets', documentId: 'sheet-1' }]]);
+assert.throws(() => applyAction(baseline, { action: 'createFile', name: 'Bad.txt', attributes: ['not', 'an', 'object'] }), /属性/);
 assert.equal(typeof document, 'undefined');
 console.log(JSON.stringify({ model: 'explorer', entries: result.snapshot.entries.length, overwrite: result.result.overwrittenCount,
   contentValidation: { videoDuration: EXPLORER_DEFAULT_MAX_VIDEO_DURATION_SECONDS, pdfPages: 2, configurablePdfInspection: true }, entryPermissions: true, reactFree: true }));

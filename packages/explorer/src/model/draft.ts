@@ -1,6 +1,7 @@
 import { entryExtension, nameKey, selectionRoots, validateDestination, normalizeEntryName } from "./entries";
 import { getEntryIndex, subtreeEntries } from "./entry-index";
 import { fileExtension } from "./text";
+import { equalEntryAttributes, normalizeEntryAttributes, type ExplorerEntryAttributes } from "./attributes";
 import { countFiles, totalFileCountRejection, uploadFileCountRejections } from "./file-count-limits";
 import {
   createExplorerUploadSession, createUploadRejection, ExplorerUploadConflictError, ExplorerUploadValidationError, isExplorerUploadSession,
@@ -26,6 +27,8 @@ export type ExplorerEntry = {
     | { kind: "existing"; id: string }
     | { kind: "local"; file: File }
     | null;
+  /** Host-owned JSON-compatible data. Kept through local edits and returned on save; never interpreted here. */
+  attributes?: ExplorerEntryAttributes;
 };
 
 export type ExplorerSnapshot = { entries: ExplorerEntry[] };
@@ -44,10 +47,16 @@ export type ExplorerAction = {
   ids?: string[];
   name?: string;
   parent?: string;
+  /** Attributes of the entry made by create or createFile. Any other action rejects them. */
+  attributes?: ExplorerEntryAttributes;
 };
 
 function cloneEntry(entry: ExplorerEntry): ExplorerEntry {
-  return { ...entry, extension: entryExtension(entry), source: entry.source ? { ...entry.source } : null };
+  const cloned: ExplorerEntry = { ...entry, extension: entryExtension(entry), source: entry.source ? { ...entry.source } : null };
+  // An explicit undefined is an omitted field: entries without attributes keep their shape.
+  if (entry.attributes === undefined) delete cloned.attributes;
+  else cloned.attributes = normalizeEntryAttributes(entry.attributes);
+  return cloned;
 }
 
 const immutableSnapshots = new WeakSet<ExplorerSnapshot>();
@@ -160,7 +169,8 @@ export function isSameFolderMove(
   return selectionRoots(entries, ids).every(entry => entry.parent === parent);
 }
 
-function newFolder(parent: string, name: string, now: string, id: string = crypto.randomUUID()): ExplorerEntry {
+function newFolder(parent: string, name: string, now: string, id: string = crypto.randomUUID(),
+  attributes?: ExplorerEntryAttributes): ExplorerEntry {
   return {
     id,
     parent,
@@ -173,6 +183,7 @@ function newFolder(parent: string, name: string, now: string, id: string = crypt
     updatedAt: now,
     favorite: 0,
     source: null,
+    ...(attributes ? { attributes } : {}),
   };
 }
 
@@ -188,6 +199,9 @@ export function applyAction(
   const ids = [...new Set(action.ids ?? [])];
   if (action.action !== "create" && action.action !== "createFile" && (!ids.length || ids.some(id => !byId.has(id))))
     throw new Error("操作する項目が見つかりません");
+  const attributes = normalizeEntryAttributes(action.attributes);
+  if (attributes && action.action !== "create" && action.action !== "createFile")
+    throw new Error("項目の属性は、作成する項目にだけ指定できます");
   const roots = selectionRoots(source.entries, ids);
   const now = new Date().toISOString();
   const parent = action.parent ?? "root";
@@ -216,7 +230,7 @@ export function applyAction(
       assertDestination(source.entries, parent);
       const name = normalizeEntryName(action.name);
       if (namesAt(parent).has(nameKey(name))) throw new Error("同じ名前の項目がすでにあります");
-      insert(newFolder(parent, name, now));
+      insert(newFolder(parent, name, now, undefined, attributes));
       break;
     }
     case "createFile": {
@@ -236,6 +250,7 @@ export function applyAction(
       insert({
         id: crypto.randomUUID(), parent, name, kind: "file", size: 0, mime,
         createdAt: now, updatedAt: now, favorite: 0, source: { kind: "local", file },
+        ...(attributes ? { attributes } : {}),
       });
       break;
     }
@@ -643,7 +658,8 @@ function equalEntry(left: ExplorerEntry, right: ExplorerEntry): boolean {
     left.size === right.size &&
     left.mime === right.mime &&
     left.favorite === right.favorite &&
-    sameSource
+    sameSource &&
+    equalEntryAttributes(left.attributes, right.attributes)
   );
 }
 

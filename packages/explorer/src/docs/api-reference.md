@@ -23,7 +23,7 @@ ExplorerとExplorerPopupに共通するpropsと公開型の契約です。具体
 | `onLoadFolder` | `ExplorerFolderLoadHandler`。`{ folderId, path }` と `{ signal }` を受け取り、フォルダ直下の完全な `readonly ExplorerEntry[]` またはPromiseを返します。初回表示・移動・ツリー展開で必要分を取得し、既読キャッシュを再利用します。[遅延読み込み](./folder-loading.md) |
 | `folderLoading` | `ExplorerFolderLoadingOptions`。`initialLoadedFolderIds` は初期一覧に直下をすべて含めてあるフォルダIDの配列。省略時はルートも未取得です。指定は初回マウント時に読みます。 |
 | `onEditRequest` | `ExplorerEditHandler`。最初の有効な変更を適用する直前に親へ許可を求めます。入力欄やダイアログを開くだけでは呼びません。許可後は保存・破棄等までセッションを共有し、未指定なら同期で許可します。 |
-| `getEntryPermissions` | `ExplorerEntryPermissionsResolver`。操作のたびにファイル・フォルダごとの許可を同期的に返します。拒否時のメッセージを指定でき、確認後の反映直前にも再確認します。[操作と指定例](./entry-permissions.md) |
+| `getEntryPermissions` | `ExplorerEntryPermissionsResolver`。操作のたびにファイル・フォルダごとの許可を同期的に返します。拒否時のメッセージを指定でき、確認後の反映直前にも再確認します。フォルダへの拒否は配下にも適用し、`appliesTo` で適用する場面を絞れます。拒否される操作はメニューとボタンで無効にして表示するため、表示時にも呼びます。[操作と指定例](./entry-permissions.md) |
 | `readOnly` | 任意の `boolean`。`true` なら `onSave` があっても読み取り専用です。`false` でも `onSave` がなければ編集できません。 |
 | `readFile` | 既存のファイル本体を読み出す任意の `(sourceId: string) => Promise<Blob>`。内蔵プレビュー・内蔵ダウンロード・画像サムネイルに利用します。ローカル追加ファイルには不要です。 |
 | `onPreviewRequest` | `ExplorerPreviewHandler`。ファイル情報を親へ渡します。`"default"` は内蔵ダイアログ、`"handled"` または戻り値なしは親の表示を使います。Promiseにも対応します。[プレビュー](./previews.md) |
@@ -34,7 +34,9 @@ ExplorerとExplorerPopupに共通するpropsと公開型の契約です。具体
 | `onDownloadRequest` | `ExplorerDownloadHandler`。指定時はファイル・フォルダのダウンロードを親へ委譲します。要求情報と進捗通知・取消し用contextを受け取り、結果を明示して返します。未指定なら内蔵処理です。 |
 | `onSearchRequest` | `ExplorerSearchHandler`。従来の項目ID／hit配列、`ExplorerSearchBatch`（`{ hits, entries }`）、またはそれらをyieldする `ExplorerSearchStream` を受け取ります。`search.pageSize` 指定時は `ExplorerSearchPage`（`{ hits, entries?, nextCursor }`）を返して続きのページ取得もできます。いずれもPromiseで返せます。部分キャッシュでは未取得のヒットと祖先メタデータを渡せます。逐次応答は完了まで `searching: true`、ページ方式は初回が `searching`・追加取得が `loadingMore`。途中エラーは正常な受信済み結果を保持し、中断後は反映しません。未指定ならキャッシュ内の名前を内蔵検索します。[結果・逐次検索・ページ取得の契約](./search.md) |
 | `getContextMenuItems` | `ExplorerContextMenuProvider`。ファイル・フォルダ・空白の右クリック時の情報から、条件付きの追加メニューを返します。ハンドラーは変更プランを返し、反映はExplorerが担当します。[使い方](./context-menu.md) |
-| `contextMenuExecutionMode` | Core共通の `"block"`（既定） / `"confirm"` / `"reject-if-changed"`。処理中の変更禁止・完了時の反映確認・データ変更時の中止を選べます。 |
+| `getHeaderItems` | `ExplorerHeaderItemProvider`。ヘッダーの操作行にボタン・ドロップダウン付きボタンを、「…」メニューに項目を追加します。現在の選択と場所を受け取って `disabled` などを返し、押した時は `onSelect` を呼びます。変更プランを返すと右クリックメニューの追加項目と同じ経路で反映します。`ui.contextMenu` の影響は受けません。[使い方](./header-items.md) |
+| `contextMenuExecutionMode` | Core共通の `"block"`（既定） / `"confirm"` / `"reject-if-changed"`。処理中の変更禁止・完了時の反映確認・データ変更時の中止を選べます。右クリックメニューとヘッダーの追加項目に共通です。 |
+| `externalDrop` | `ExplorerExternalDropOptions`。親アプリの要素からのドラッグを受け取ります。`types` に登録した `DataTransfer` の種類をファイルのドラッグと同じように検知し、ドロップ時に `onDrop` が返した `File` を通常のアップロードと同じ検証で追加します。[使い方](./uploads.md#external-drop) |
 | `renderSearch` | `ExplorerSearchRenderer`。標準は大小文字を区別しない部分一致の入力欄だけを表示します。利用側が詳細条件や任意UIを追加でき、既存の条件メニューは `defaultOptions` を明示的に配置して再利用できます。`conditions` / `setConditions` と `inputProps` のIME・Enter・フォーカス操作も利用できます。ページ方式では `hasMore` / `loadingMore` / `loadMoreError` / `loadMoreSearchResults()` で追加取得UIを組み立てられます。 |
 | `renderSearchResult` | `ExplorerSearchResultRenderer`。外部検索結果の名前の下の補足領域を差し替えます。確定検索語・項目・hit・選択状態・表示モード・標準補足を受け取り、null/undefinedは標準、falseは内容を非表示にします。[結果の表示](./search.md) |
 | `renderEmptyState` | `ExplorerEmptyStateRenderer`。空フォルダ・検索結果0件・お気に入り／最近0件の案内を差し替えます。場所・理由・標準操作・標準表示を受け取り、null/undefinedは標準、falseは案内を非表示にします。読み込み中とエラー時は呼びません。[例とcontext](./empty-state.md) |
@@ -187,7 +189,7 @@ if (result && !result.ok) {
 | `getEntries(): readonly ExplorerItemInfo[] \| null` | 現在の全項目を、パスを含む独立したメタデータとして取得します。遅延読み込み時は取得済みキャッシュの範囲です。配列・項目・`source` の変更は内部へ反映しません。`File` 本体は共有します。 |
 | `loadFolder(folderId: string, options?: ExplorerFolderLoadOptions): Promise<boolean>` | 直下を取得します。`recursive: true` は配下全体、`signal` は利用側からの取消し。取得済みは再通信せず、取消しや取得失敗はfalse。表示の移動や未保存化はしません。[必要な配下を先に取得する](./folder-loading.md) |
 | `loadMoreSearchResults(): boolean` | メイン領域のアクティブな検索で次のページを要求します。失敗後は同じカーソルを再試行し、既存結果・選択を保ちます。`true` は受付、検索外・続きなし・処理中・未マウント等はfalse。取得の完了を待つPromiseではありません。[検索のページ取得](./search.md#search-paging) |
-| `execute(action: ExplorerAction): Promise<boolean>` | `create` / `createFile` / `rename` / `move` / `copy` / `delete` / `favorite` を実行します。対象の `ids` と作成・移動先の `parent` を指定します。`ids` を省略してもGUIの現在選択は使いません。作成先の省略はモデルと同じ `root` です。`rename` には `features.rename` と対象の `renameFiles` / `renameFolders` も適用し、無効なら変更せず `false` を返します。 |
+| `execute(action: ExplorerAction): Promise<boolean>` | `create` / `createFile` / `rename` / `move` / `copy` / `delete` / `favorite` を実行します。対象の `ids` と作成・移動先の `parent` を指定します。`create` / `createFile` には、作成する項目の [`attributes`](./data-model.md#entry-attributes) も指定できます。`ids` を省略してもGUIの現在選択は使いません。作成先の省略はモデルと同じ `root` です。`rename` には `features.rename` と対象の `renameFiles` / `renameFolders` も適用し、無効なら変更せず `false` を返します。 |
 | `upload(files: readonly File[], parentId: string): Promise<boolean>` | 指定フォルダへ取り込みます。`webkitRelativePath` のある `File` はフォルダ取込です。サイズ・拡張子・件数制限、同名競合の確認、処理中表示、取消しはGUIと共通です。 |
 | `save(): Promise<boolean>` | 変更を `onSave` へ渡します。同じワークスペースで取り込み中なら `false` を返し、取り込み・編集セッションを維持します。取り込みがなく変更なしの場合は保存先を呼ばず編集セッションを終了します。 |
 | `discard(): Promise<boolean>` | 未保存の変更をすべて破棄し、選択・クリップボード・プレビュー等を解除します。この明示コマンド自体は追加の確認を表示しないため、ホストが確認を必要とする場合は呼ぶ前に行います。Undo/Redoではありません。 |

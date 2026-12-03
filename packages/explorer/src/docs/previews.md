@@ -193,7 +193,7 @@ export default function ExplorerWithPreviewCard({
 | `entry` | `ExplorerPreviewRequest`。表示用PDFに差し替えても、元ファイルのID・名前・パス・MIME・サイズ・本体参照を保持 |
 | `processing` | 対象が処理中か。現在の `processingEntryIds` を反映 |
 | `processingLabel` | `getProcessingLabel(entry)` で指定したラベル |
-| `allowDownload` | ダウンロード機能のON/OFF。項目ごとの許可はダウンロード実行時に別途確認 |
+| `allowDownload` | ダウンロードできるか。機能がOFFの場合と、[`getEntryPermissions`](./entry-permissions.md#display) がこのファイルのダウンロードを拒否している場合は `false`。項目ごとの許可はダウンロード実行時にも確認 |
 | `defaultPreview` | `resolvePreviewSource` と `preview` の設定を使う内蔵本文。任意の位置に配置可能 |
 
 非同期表示には `renderPreview={context => <CustomPreview {...context} />}` のように通常のコンポーネントを返し、そのコンポーネントのeffect等で読み込みます。`renderPreview={async (...) => ...}` やコールバック内部でのHook呼出は使いません。独自コンポーネントでは対象変更・アンマウント時のキャンセル、エラー表示、`allowDownload` の反映を親が実装します。

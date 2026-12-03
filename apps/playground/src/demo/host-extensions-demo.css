@@ -1,0 +1,33 @@
+.host-demo { display: flex; flex-direction: column; height: 100dvh; min-height: 0; padding: 24px 28px; box-sizing: border-box; background: #f3f6fa; color: #223148; font-family: "Segoe UI", "Noto Sans JP", sans-serif; }
+.host-demo-header { flex-shrink: 0; margin-bottom: 18px; }
+.host-demo-header span { color: #64758c; font-size: 12px; letter-spacing: .06em; }
+.host-demo-header h1 { margin: 5px 0 8px; font-size: 24px; font-weight: 650; }
+.host-demo-header p { margin: 0; color: #64758c; font-size: 13px; }
+.host-demo-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; flex: 1; min-height: 0; }
+.host-demo-main { display: flex; min-width: 0; min-height: 0; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 4px 20px #2231480a; }
+.host-demo-aside { min-height: 0; overflow-y: auto; border: 1px solid #dae2ec; border-radius: 10px; background: #fff; padding: 18px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.host-demo-aside section + section { border-top: 1px solid #e6ecf3; padding-top: 15px; margin-top: 15px; }
+.host-demo-aside h2 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.host-demo-aside p { margin: 6px 0; color: #64758c; }
+.host-demo-attachments { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.host-demo-attachments li { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border: 1px solid #ccd6e3; border-radius: 7px; background: #f8fafd; cursor: grab; user-select: none; }
+.host-demo-attachments li:hover { border-color: #7fa4d7; background: #eef4fc; }
+.host-demo-attachments li:active { cursor: grabbing; }
+.host-demo-attachments strong { font-size: 13px; font-weight: 600; }
+.host-demo-attachments small { color: #748298; font-size: 11px; }
+.host-demo-steps { margin: 8px 0 0; padding-left: 18px; }
+.host-demo-steps li + li { margin-top: 4px; }
+.host-demo-log { list-style: none; margin: 8px 0 0; padding: 0; }
+.host-demo-log li { padding: 6px 0; border-bottom: 1px solid #e6ecf3; color: #354964; }
+.host-demo-log li:last-child { border-bottom: 0; }
+.host-demo-empty { color: #748298; }
+.host-demo-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #22314859; font-family: "Segoe UI", "Noto Sans JP", sans-serif; }
+.host-demo-dialog { width: min(360px, calc(100vw - 32px)); padding: 20px; border-radius: 10px; background: #fff; color: #223148; box-shadow: 0 18px 50px #22314840; }
+.host-demo-dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.host-demo-dialog p { margin: 0 0 14px; color: #64758c; font-size: 12px; line-height: 1.7; }
+.host-demo-dialog ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.host-demo-dialog button { width: 100%; padding: 9px 12px; border: 1px solid #ccd6e3; border-radius: 7px; background: #fff; color: #354964; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.host-demo-dialog button:hover { background: #eaf0f8; }
+.host-demo-dialog button:focus-visible { outline: 3px solid #97b9e8; outline-offset: 2px; }
+.host-demo-dialog .host-demo-cancel { text-align: center; color: #64758c; }
+@media (max-width: 1050px) { .host-demo { height: auto; min-height: 100dvh; padding: 18px; } .host-demo-workspace { grid-template-columns: minmax(0, 1fr); } .host-demo-main { height: 620px; } }

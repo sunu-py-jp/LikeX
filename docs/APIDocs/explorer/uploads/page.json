@@ -17,7 +17,13 @@
     "maxTotalFiles",
     "invalidFileBehavior",
     "未保存",
-    "青い点"
+    "青い点",
+    "externalDrop",
+    "ExplorerExternalDropOptions",
+    "ExplorerExternalDropContext",
+    "onDrop",
+    "DataTransfer",
+    "ドラッグ＆ドロップ"
   ],
   "section": "ファイル操作",
   "screenshots": [

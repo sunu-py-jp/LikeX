@@ -7,14 +7,44 @@ export type ExplorerEntryOperation =
   | "preview" | "download" | "copy" | "move" | "rename" | "delete" | "favorite"
   | "overwrite" | "createFile" | "createFolder" | "upload" | "save";
 
-export type ExplorerEntryPermission = boolean | Readonly<{ allowed: boolean; message?: string }>;
+/**
+ * The uses of an entry that a denial covers: the entry is operated on itself (also as part
+ * of an operated folder), it directly receives created, uploaded, moved or copied entries,
+ * or the operated entry or receiving folder is somewhere below it.
+ */
+export type ExplorerEntryPermissionScope = "self" | "destination" | "descendants";
+export type ExplorerEntryPermission = boolean | Readonly<{
+  allowed: boolean;
+  message?: string;
+  /** Limits a denial to these uses. Omitted: all of them, so a folder's denial covers everything below it. */
+  appliesTo?: readonly ExplorerEntryPermissionScope[];
+}>;
 /** Omitted operations are allowed. A denial can supply the host's own message. */
 export type ExplorerEntryPermissions = Readonly<Partial<Record<ExplorerEntryOperation, ExplorerEntryPermission>>>;
 /** The virtual root is a destination, not a synthetic file or folder. */
 export type ExplorerEntryPermissionTarget = ExplorerItemInfo | Readonly<{ id: "root"; kind: "root"; path: "/" }>;
 /** Synchronous: read current host state on each execution; promises are rejected. */
 export type ExplorerEntryPermissionsResolver = (target: ExplorerEntryPermissionTarget) => ExplorerEntryPermissions | undefined;
-export type ExplorerEntryPermissionCheck = Readonly<{ id: string; operation: ExplorerEntryOperation; recursive?: boolean }>;
+export type ExplorerEntryPermissionCheck = Readonly<{
+  id: string;
+  operation: ExplorerEntryOperation;
+  recursive?: boolean;
+  /** The entry receives moved or copied entries instead of being moved or copied itself. */
+  destination?: boolean;
+}>;
+
+/** One refusal: the entry whose answer refused the operation, and the message to show. */
+export type ExplorerEntryPermissionDenial = Readonly<{ entryId: string; operation: ExplorerEntryOperation; message: string }>;
+/** The first refusal of each refused operation. Allowed operations are omitted. */
+export type ExplorerEntryPermissionDenials = Readonly<Partial<Record<ExplorerEntryOperation, ExplorerEntryPermissionDenial>>>;
+export type ExplorerEntryPermissionDenialOptions = Readonly<{
+  /**
+   * Look at no more than this many entries below the checked folders, to bound the work while
+   * a large folder is displayed. Refusals found are still certain; what lies beyond is left to
+   * the operation. Omitted: everything is looked at.
+   */
+  maxEntriesBelow?: number;
+}>;
 
 export class ExplorerOperationDeniedError extends Error {
   readonly entryId: string;
@@ -34,6 +64,12 @@ const operationLabels: Record<ExplorerEntryOperation, string> = {
   createFolder: "フォルダの作成", upload: "アップロード", save: "保存",
 };
 
+const permissionScopes: readonly ExplorerEntryPermissionScope[] = ["self", "destination", "descendants"];
+/** Creating and uploading always act on the folder that receives the new entries. */
+const additions: ReadonlySet<ExplorerEntryOperation> = new Set(["createFile", "createFolder", "upload"]);
+/** Operating on a folder in these ways reaches everything below it. */
+const subtreeOperations: ReadonlySet<ExplorerEntryOperation> = new Set(["download", "copy", "move", "rename", "delete"]);
+
 function readPermissions(value: unknown): ExplorerEntryPermissions | undefined {
   if (value === undefined) return undefined;
   if (value instanceof Promise) void value.catch(() => {});
@@ -47,27 +83,38 @@ function readPermissions(value: unknown): ExplorerEntryPermissions | undefined {
     if (permission === undefined) continue;
     if (typeof permission === "boolean") { result[operation] = permission; continue; }
     if (!permission || typeof permission !== "object" || Array.isArray(permission) || "then" in permission) throw new Error("Invalid permission");
-    const { allowed, message } = permission;
+    const { allowed, message, appliesTo } = permission as { allowed?: unknown; message?: unknown; appliesTo?: unknown };
     if (typeof allowed !== "boolean" || (message !== undefined && typeof message !== "string")) throw new Error("Invalid permission");
-    result[operation] = { allowed, message };
+    if (appliesTo === undefined) { result[operation] = { allowed, message }; continue; }
+    // Validate a copy: an empty or unknown list would silently allow the operation.
+    const scopes: unknown[] = Array.isArray(appliesTo) ? [...appliesTo] : [];
+    if (!scopes.length || !scopes.every(scope => permissionScopes.includes(scope as ExplorerEntryPermissionScope)))
+      throw new Error("Invalid permission");
+    result[operation] = { allowed, message, appliesTo: scopes as ExplorerEntryPermissionScope[] };
   }
   return result;
 }
 
 /**
- * Check targets, their ancestors, and optionally their descendants atomically.
- * Each (entry, operation) is checked once; resolver payloads cannot mutate entries.
- * This is a local operation guard, not server-side authorization or a lock service.
+ * Refusals in the order an operation reports them. Each entry is resolved once; resolver
+ * payloads cannot mutate entries. A denial applies wherever its entry is consulted unless
+ * appliesTo limits it to some of those uses. Operations in `settled` are no longer examined,
+ * and no more than `below` entries are added from below the checked folders.
  */
-export function assertExplorerEntryPermissions(
+function* refusals(
   entries: readonly ExplorerEntry[],
   checks: readonly ExplorerEntryPermissionCheck[],
   resolver?: ExplorerEntryPermissionsResolver,
-): void {
+  settled?: ReadonlySet<ExplorerEntryOperation>,
+  below = Infinity,
+): Generator<ExplorerEntryPermissionDenial, void, void> {
   const index = getEntryIndex(entries);
-  const pending = new Map<string, Set<ExplorerEntryOperation>>();
-  const expanded = new Map<ExplorerEntryOperation, Set<string>>();
-  const add = (id: string, operation: ExplorerEntryOperation) => {
+  // For each entry: the operations to check, and the uses in which the entry is consulted for them.
+  const pending = new Map<string, Map<ExplorerEntryOperation, Set<ExplorerEntryPermissionScope>>>();
+  const expanded = new Map<string, Set<string>>();
+  const asked = new Set<ExplorerEntryOperation>();
+  let added = 0;
+  const add = (id: string, operation: ExplorerEntryOperation, scope: ExplorerEntryPermissionScope) => {
     const path = new Set<string>();
     let current = id;
     for (;;) {
@@ -75,32 +122,52 @@ export function assertExplorerEntryPermissions(
       path.add(current);
       const entry = index.byId.get(current);
       if (current !== "root" && !entry) throw new Error("操作する項目が見つかりません");
-      const operations = pending.get(current) ?? new Set<ExplorerEntryOperation>();
-      if (operations.has(operation)) return;
-      operations.add(operation);
+      const operations = pending.get(current) ?? new Map<ExplorerEntryOperation, Set<ExplorerEntryPermissionScope>>();
+      const scopes = operations.get(operation) ?? new Set<ExplorerEntryPermissionScope>();
+      // An entry consulted in a scope already has all its ancestors consulted for what is below them.
+      if (scopes.has(scope)) return;
+      scopes.add(scope);
+      operations.set(operation, scopes);
       pending.set(current, operations);
       if (current === "root") return;
       current = entry!.parent;
+      scope = "descendants";
     }
   };
   for (const check of checks) {
     if (!Object.hasOwn(operationLabels, check.operation)) throw new Error("対応していない操作です");
-    add(check.id, check.operation);
+    if (check.destination !== undefined && typeof check.destination !== "boolean") throw new Error("対応していない操作です");
+    const addition = additions.has(check.operation);
+    if (check.destination && !addition && check.operation !== "move" && check.operation !== "copy")
+      throw new Error("対応していない操作です");
+    const scope = addition || check.destination ? "destination" : "self";
+    asked.add(check.operation);
+    add(check.id, check.operation, scope);
     if (check.recursive) {
-      const visited = expanded.get(check.operation) ?? new Set<string>();
-      expanded.set(check.operation, visited);
+      const key = `${scope}:${check.operation}`;
+      const visited = expanded.get(key) ?? new Set<string>();
+      expanded.set(key, visited);
       const descendants = [check.id];
       while (descendants.length) {
         const id = descendants.pop()!;
         if (visited.has(id)) continue;
+        // Every operation walks a folder in the same order, so each stops at the same entry.
+        if (!pending.has(id) && ++added > below) break;
         visited.add(id);
-        add(id, check.operation);
+        add(id, check.operation, scope);
         for (const child of index.childrenByParent.get(id) ?? []) descendants.push(child.id);
       }
     }
   }
   if (!resolver) return;
+  const open = (operation: ExplorerEntryOperation) => !settled?.has(operation);
   for (const [id, operations] of pending) {
+    if (settled) {
+      if (settled.size >= asked.size) return;
+      let relevant = false;
+      for (const operation of operations.keys()) if (open(operation)) { relevant = true; break; }
+      if (!relevant) continue;
+    }
     const entry = index.byId.get(id);
     let permissions: ExplorerEntryPermissions | undefined;
     let invalid = false;
@@ -109,17 +176,66 @@ export function assertExplorerEntryPermissions(
     } catch {
       invalid = true;
     }
-    for (const operation of operations) {
-      const label = entry ? `「${entry.name}」` : "ルートフォルダ";
-      if (invalid) throw new ExplorerOperationDeniedError(id, operation, `${label}の${operationLabels[operation]}の許可を確認できません`);
+    const label = entry ? `「${entry.name}」` : "ルートフォルダ";
+    for (const [operation, scopes] of operations) {
+      if (!open(operation)) continue;
+      if (invalid) {
+        yield { entryId: id, operation, message: `${label}の${operationLabels[operation]}の許可を確認できません` };
+        continue;
+      }
       const permission = permissions?.[operation];
       if (permission === false || (typeof permission === "object" && !permission.allowed)) {
+        const appliesTo = typeof permission === "object" ? permission.appliesTo : undefined;
+        if (appliesTo && !appliesTo.some(scope => scopes.has(scope))) continue;
         const message = typeof permission === "object" && permission.message?.trim()
           ? permission.message : `${label}の${operationLabels[operation]}は許可されていません`;
-        throw new ExplorerOperationDeniedError(id, operation, message);
+        yield { entryId: id, operation, message };
       }
     }
   }
+}
+
+/**
+ * Check targets, their ancestors, and optionally their descendants atomically.
+ * This is a local operation guard, not server-side authorization or a lock service.
+ */
+export function assertExplorerEntryPermissions(
+  entries: readonly ExplorerEntry[],
+  checks: readonly ExplorerEntryPermissionCheck[],
+  resolver?: ExplorerEntryPermissionsResolver,
+): void {
+  for (const refusal of refusals(entries, checks, resolver))
+    throw new ExplorerOperationDeniedError(refusal.entryId, refusal.operation, refusal.message);
+}
+
+/**
+ * Ask without throwing, for example to disable a button: which of the checked operations
+ * would be refused, each with the refusal that assertExplorerEntryPermissions reports for it.
+ * One pass serves every operation. Targets that do not exist still throw.
+ */
+export function findExplorerEntryPermissionDenials(
+  entries: readonly ExplorerEntry[],
+  checks: readonly ExplorerEntryPermissionCheck[],
+  resolver?: ExplorerEntryPermissionsResolver,
+  options: ExplorerEntryPermissionDenialOptions = {},
+): ExplorerEntryPermissionDenials {
+  const below = options.maxEntriesBelow ?? Infinity;
+  if (typeof below !== "number" || !(below >= 0) || (below !== Infinity && !Number.isInteger(below)))
+    throw new Error("maxEntriesBelowには0以上の整数を指定してください");
+  const found: Partial<Record<ExplorerEntryOperation, ExplorerEntryPermissionDenial>> = {};
+  const settled = new Set<ExplorerEntryOperation>();
+  for (const refusal of refusals(entries, checks, resolver, settled, below)) {
+    found[refusal.operation] = refusal;
+    settled.add(refusal.operation);
+  }
+  return found;
+}
+
+/** Checks for operating on entries themselves, with the same reach as the operation has when it runs. */
+export function checksForExplorerEntries(
+  ids: readonly string[], operation: ExplorerEntryOperation,
+): ExplorerEntryPermissionCheck[] {
+  return ids.map(id => ({ id, operation, recursive: subtreeOperations.has(operation) }));
 }
 
 /** Map GUI and command actions onto the same permission operations. */
@@ -131,11 +247,8 @@ export function checksForExplorerAction(
     return [{ id: parent, operation: action.action === "create" ? "createFolder" : "createFile" }];
   }
   const ids = [...new Set(action.ids ?? [])];
-  const operation = action.action;
-  const checks: ExplorerEntryPermissionCheck[] = ids.map(id => ({
-    id, operation, recursive: operation !== "favorite",
-  }));
-  if (action.action === "copy" || action.action === "move") checks.push({ id: parent, operation: action.action });
+  const checks = checksForExplorerEntries(ids, action.action);
+  if (action.action === "copy" || action.action === "move") checks.push({ id: parent, operation: action.action, destination: true });
   // Resolve missing selected IDs even when the caller uses this helper separately.
   const { byId } = getEntryIndex(entries);
   if (!ids.length || ids.some(id => !byId.has(id))) throw new Error("操作する項目が見つかりません");
@@ -185,7 +298,8 @@ export function checksForExplorerChanges(
     }
     if (entry.name !== original.name) checks.push({ id: entry.id, operation: "rename", recursive: true });
     if (entry.parent !== original.parent) {
-      checks.push({ id: entry.id, operation: "move", recursive: true }, { id: existingParent(entry.parent), operation: "move" });
+      checks.push({ id: entry.id, operation: "move", recursive: true },
+        { id: existingParent(entry.parent), operation: "move", destination: true });
     }
     if (entry.favorite !== original.favorite) checks.push({ id: entry.id, operation: "favorite" });
     if (!sameContent(original, entry)) checks.push({ id: entry.id, operation: "overwrite" });

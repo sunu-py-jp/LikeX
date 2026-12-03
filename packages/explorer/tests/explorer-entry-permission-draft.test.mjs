@@ -220,3 +220,102 @@ test('unsupported asynchronous permission resolvers fail closed while true no-op
   });
   assert.equal(hook.current.dirty, false); assert.deepEqual(hook.events, []);
 });
+
+const folderTree = () => [
+  entry('shared', 'root', 'Shared', 'folder'), entry('project', 'shared', 'Project', 'folder'), entry('a', 'project', 'a.txt'),
+  entry('rules', 'shared', 'rules.txt'),
+  entry('sales', 'root', 'Sales', 'folder'), entry('s', 'sales', 's.txt'),
+  entry('fixed', 'root', 'Fixed', 'folder'), entry('f', 'fixed', 'f.txt'),
+];
+const attempt = async (hook, callback) => {
+  let error = null;
+  await change(() => { try { callback(hook.current); } catch (caught) { error = caught; } });
+  return error;
+};
+const refused = (error, operation, id) => assert.ok(denial(operation, id)(error), `${operation}:${id} <- ${error?.name}:${error?.operation}:${error?.entryId}`);
+
+test('a folder protected only as itself keeps its contents editable and still receives moved entries', async t => {
+  const only = { allowed: false, appliesTo: ['self'] };
+  const hook = await mount(t, { initialEntries: folderTree(),
+    getEntryPermissions: target => target.id === 'fixed' ? { rename: only, delete: only, move: only } : undefined });
+  refused(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['fixed'], name: 'Changed' })), 'rename', 'fixed');
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['fixed', 's'] })), 'delete', 'fixed');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['fixed'], parent: 'sales' })), 'move', 'fixed');
+  assert.equal(hook.current.dirty, false); assert.deepEqual(hook.events, []);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['f'], name: 'renamed.txt' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['s'], parent: 'fixed' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['f'], parent: 'sales' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'fixed', name: 'new.txt' })), null);
+  assert.equal(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'fixed')), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['s'] })), null);
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.equal(hook.saves.length, 1);
+  assert.deepEqual(hook.saves[0].changes.deleted.map(item => item.id), ['s']);
+  assert.ok(hook.current.entries.some(item => item.id === 'fixed' && item.name === 'Fixed' && item.parent === 'root'));
+});
+
+test('a top-level rule limited to direct additions leaves the folders below it editable', async t => {
+  const here = { allowed: false, appliesTo: ['destination'] };
+  const hook = await mount(t, { initialEntries: folderTree(),
+    getEntryPermissions: target => target.kind === 'root' ? { createFile: here, createFolder: here, upload: here, move: here } : undefined });
+  refused(await attempt(hook, draft => draft.apply({ action: 'create', name: 'Top' })), 'createFolder', 'root');
+  refused(await attempt(hook, draft => draft.apply({ action: 'createFile', name: 'top.txt' })), 'createFile', 'root');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['s'] })), 'move', 'root');
+  refused(await attempt(hook, draft => draft.apply({ action: 'copy', ids: ['s'] })), 'createFile', 'root');
+  refused(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'root')), 'createFile', 'root');
+  assert.equal(hook.current.dirty, false);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'create', parent: 'sales', name: 'Sub' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'sales', name: 'new.txt' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['f'], parent: 'sales' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'copy', ids: ['s'], parent: 'fixed' })), null);
+  assert.equal(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'sales')), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['sales'], name: 'Sales 2' })), null);
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.equal(hook.saves.length, 1);
+});
+
+test('a read-only folder can contain an editable folder when the host answers for each entry', async t => {
+  const access = { shared: 'view', project: 'edit' };
+  const parents = Object.fromEntries(folderTree().map(item => [item.id, item.parent]));
+  const accessOf = id => { for (let at = id; at && at !== 'root'; at = parents[at]) if (access[at]) return access[at]; return 'edit'; };
+  const message = '閲覧のみです';
+  const own = { allowed: false, message, appliesTo: ['self'] }, into = { allowed: false, message, appliesTo: ['destination'] };
+  const view = { rename: own, delete: own, overwrite: own, move: { allowed: false, message, appliesTo: ['self', 'destination'] },
+    copy: into, createFile: into, createFolder: into, upload: into };
+  // Entries created in this draft are unknown to the host; the place they were added to was checked instead.
+  const hook = await mount(t, { initialEntries: folderTree(),
+    getEntryPermissions: target => target.kind !== 'root' && target.id in parents && accessOf(target.id) === 'view' ? view : undefined });
+  refused(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['rules'], name: 'changed.txt' })), 'rename', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['rules'] })), 'delete', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['rules'], parent: 'sales' })), 'move', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['shared'], name: 'Changed' })), 'rename', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['shared'] })), 'delete', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'shared', name: 'new.txt' })), 'createFile', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'create', parent: 'shared', name: 'New' })), 'createFolder', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['s'], parent: 'shared' })), 'move', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'copy', ids: ['s'], parent: 'shared' })), 'copy', 'shared');
+  refused(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'shared')), 'createFile', 'shared');
+  assert.equal(hook.current.dirty, false); assert.deepEqual(hook.events, []);
+  // Reading stays possible: copying out of the read-only folder is not restricted here.
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'copy', ids: ['rules'], parent: 'sales' })), null);
+  // The editable folder below the read-only one accepts every change.
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['a'], name: 'renamed.txt' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'project', name: 'new.txt' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'create', parent: 'project', name: 'New' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['s'], parent: 'project' })), null);
+  assert.equal(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'project')), null);
+  const created = hook.current.entries.find(item => item.parent === 'project' && item.name === 'New');
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: created.id, name: 'deep.txt' })), null);
+  // A folder created in the draft cannot be carried into the read-only folder either.
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: [created.id], parent: 'shared' })), 'move', 'shared');
+  const before = hook.current.entries;
+  // The host withdraws the grant while changes are pending: later operations and the save are refused.
+  access.project = 'view';
+  refused(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'project', name: 'late.txt' })), 'createFile', 'project');
+  await change(async () => assert.equal(await hook.current.save(), false));
+  assert.equal(hook.current.entries, before); assert.equal(hook.current.dirty, true);
+  assert.equal(hook.current.saveError, message); assert.deepEqual(hook.saves, []);
+  access.project = 'edit';
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.equal(hook.saves.length, 1);
+});
