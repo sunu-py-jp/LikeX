@@ -302,3 +302,33 @@ test('dialog dismissal uses cancellation and reopening creates a fresh picker se
   assert.deepEqual(ui.selected.at(-1), []);
   assert.equal(button(ui, '添付').props.disabled, true);
 });
+
+test('linked folders are left out of the picker: at the start, after a refresh and in a folder listed on demand', async t => {
+  const link = (id, name, parent = 'root') => ({ ...entry(id, name, parent, 'folder'), linked: true, attributes: { site: 'sales' } });
+  const loads = [];
+  const ui = await mount(t, { kind: 'any',
+    initialEntries: [...initialEntries(), link('link', '営業資料'), link('inner', '共有', 'folder')],
+    onRefresh: async () => [...initialEntries(), link('link', '営業資料'), entry('gamma', 'Gamma.txt')],
+    linkedFolders: { load: ({ folder }) => { loads.push(folder.id); return []; } } });
+  const shown = () => ui.root.findAll(node => typeof node.type === 'string' && node.props['data-explorer-entry-id']).map(node => node.props['data-explorer-entry-id']);
+  assert.deepEqual(shown().filter(id => ['link', 'inner'].includes(id)), []);
+  assert.equal(textOf(ui.root).includes('営業資料'), false, 'not in the folder tree either');
+  // A link cannot be selected or opened by ID.
+  let selected;
+  await change(() => { selected = ui.ref.current.selectEntries([{ id: 'link' }]); });
+  assert.equal(selected.ok, false);
+  await change(() => { assert.equal(ui.ref.current.navigate('/Folder').ok, true); });
+  assert.equal(shown().includes('nested'), true); assert.equal(shown().includes('inner'), false);
+  await change(() => ui.root.findAllByType('button').find(node => node.props['aria-label'] === '更新').props.onClick());
+  await change(() => { assert.equal(ui.ref.current.navigate('/').ok, true); });
+  assert.equal(shown().includes('gamma'), true, 'the refreshed listing is shown');
+  assert.equal(textOf(ui.root).includes('営業資料'), false);
+  assert.deepEqual(loads, []);
+
+  const lazy = await mount(t, { kind: 'any', initialEntries: [entry('folder', 'Folder', 'root', 'folder')], folderLoading: { loadedFolderIds: ['root'] },
+    onLoadFolder: async ({ folderId }) => folderId === 'folder' ? [entry('nested', 'Nested.txt', 'folder'), link('late', '後から', 'folder')] : [] });
+  await change(() => { assert.equal(lazy.ref.current.navigate('/Folder').ok, true); });
+  await change(() => {});
+  assert.equal(textOf(lazy.root).includes('Nested.txt'), true);
+  assert.equal(textOf(lazy.root).includes('後から'), false);
+});

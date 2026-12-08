@@ -11,7 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Folder, Loader2 } from "lucide-react";
+import { Folder, Link2, Loader2 } from "lucide-react";
 import { mergeExplorerClasses } from "./explorer-classnames";
 import type { ExplorerEntry as Entry } from "../model/draft";
 import type { ExplorerFileReader } from "../model/file-content";
@@ -81,7 +81,7 @@ export function DefaultFileIcon({
       aria-hidden="true"
       data-explorer-default-icon
       className={mergeExplorerClasses(
-        "lxe:pointer-events-none lxe:inline-flex lxe:shrink-0 lxe:items-center lxe:justify-center lxe:[&_svg]:size-full",
+        "lxe:pointer-events-none lxe:relative lxe:inline-flex lxe:shrink-0 lxe:items-center lxe:justify-center lxe:[&_svg]:size-full",
         large ? "lxe:size-20" : "lxe:h-[23px] lxe:w-5",
         folder
           ? "lxe:text-[var(--explorer-folder)] lxe:[&_svg]:fill-[var(--explorer-folder)]"
@@ -92,6 +92,12 @@ export function DefaultFileIcon({
     >
       {defaultIcon ?? (folder ? <Folder strokeWidth={1} />
         : <DocumentFileIcon appearance={appearance} />)}
+      {/* A linked folder: its contents live elsewhere. */}
+      {folder && entry.linked && <span data-explorer-linked-icon
+        className="lxe:absolute lxe:right-0 lxe:bottom-0 lxe:inline-flex lxe:items-center lxe:justify-center lxe:rounded-full lxe:bg-[var(--explorer-background)] lxe:text-[var(--explorer-accent)]"
+        style={{ width: "52%", minWidth: 9, maxWidth: 30, aspectRatio: "1", padding: "6%", transform: "translate(18%, 12%)" }}>
+        <Link2 strokeWidth={2.75} style={{ fill: "none" }} />
+      </span>}
     </span>
   );
 }

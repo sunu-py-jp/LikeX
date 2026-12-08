@@ -33,13 +33,16 @@ import { describeEntry, describeEntries } from "../model/item-info";
 import { resolveExplorerEntryTargets } from "../model/navigation";
 import type { ExplorerCommandHandle } from "../model/commands";
 import { createPreviewRequest } from "../model/preview";
-import { assertExplorerEntryPermissions, checksForExplorerEntries } from "../model/entry-permissions";
+import { assertExplorerEntryPermissions, checksForExplorerAction, checksForExplorerEntries } from "../model/entry-permissions";
+import { classifyExplorerLinkedAction, getExplorerLinkedDestination, getExplorerLinkedSelection, type ExplorerLinkedCommand } from "../model/linked-folders";
 import { explorerOperationDenials, type ExplorerOperationDenials } from "../model/operation-denials";
 import { dispatchExplorerEvent, type ExplorerViewEvent, type ExplorerLocationInfo } from "../model/events";
 import { notifyHost } from "../core";
 import { useExplorerWindowTabs, type TabViewState } from "./use-explorer-tabs";
-import { addEntryAndAncestors, getEntryIndex } from "../model/entry-index";
+import { addEntryAndAncestors, getContainingLinkId, getEntryIndex } from "../model/entry-index";
 import { useExplorerUpload } from "./use-explorer-upload";
+import { useExplorerLinkedOperations } from "./use-explorer-linked-operations";
+import type { ExplorerLinkedExecution } from "./use-explorer-draft";
 import { useExplorerContextMenu } from "./use-explorer-context-menu";
 import { useExplorerListing } from "./use-explorer-listing";
 import { useExplorerSearchParams } from "./use-explorer-search-params";
@@ -153,6 +156,9 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     saveError,
     save,
     folderLoadingEnabled,
+    onDemandFolders,
+    listingEntries,
+    entryPermissions: linkedPermissions,
   } = workspace.draft;
   const busy = saving || refreshing || editMode === "requesting" || workspace.draft.mutationBlocked;
   const currentDraft = useRef(workspace.draft);
@@ -180,6 +186,8 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
   }, [cancelEditRequest, windowId, ownerDocument]);
   const tabState = useExplorerWindowTabs(workspace.tabs, windowId);
   const entryIndex = getEntryIndex(entries);
+  // The host's answers together with the rules of linked folders. Nothing is asked where neither exists.
+  const permissionResolver = getEntryPermissions || entryIndex.hasLinks ? linkedPermissions : undefined;
   const importHierarchy = useMemo(() => projectExplorerImportPreview(
     readOnly || saving || refreshing ? null : importPreview.preview, entries,
   ), [importPreview.preview, entries, readOnly, saving, refreshing]);
@@ -485,9 +493,9 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     setNotification(next);
     return next;
   }
-  function showImportProgress(notice: ExplorerNotification, cancel: () => boolean) {
+  function showImportProgress(notice: ExplorerNotification, cancel: () => boolean, cancelled = "取り込みを中止しました") {
     const progressNotice: ExplorerNotification = { ...notice, cancelImport: () => {
-      if (mounted.current && cancel()) notify("info", "取り込みを中止しました");
+      if (mounted.current && cancel()) notify("info", cancelled);
     } };
     setNotification(progressNotice);
     return () => {
@@ -543,7 +551,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     const timeout = setTimeout(() => setNotification(null), 5000);
     return () => clearTimeout(timeout);
   }, [notification]);
-  const download = useExplorerDownload({ entries, getEntries: workspace.draft.getEntries,
+  const download = useExplorerDownload({ entries, getEntries: workspace.draft.getEntries, getListingEntries: workspace.draft.getListingEntries,
     assertPermissions: checks => { currentDraft.current.assertLoadedForChecks(checks); currentDraft.current.assertEntryPermissions(checks); }, enabled: features.download, readFile, onDownloadRequest,
     manager: workspace.downloads, windowId, ownerDocument, emitEvent, setNotification });
   const instanceId = useId();
@@ -574,8 +582,10 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
   const provisionalLocation = importHierarchy.folderPaths.has(currentParent);
   const wantedFolderIds = [...expanded, ...(!special && !provisionalLocation ? [currentParent] : [])]
     .filter(id => id === "root" || entryIndex.byId.get(id)?.kind === "folder");
-  const { loadFolder, getFolderLoadState, folderLoadRevision } = useExplorerFolderView(workspace.draft, wantedFolderIds, ownerDocument);
-  const currentFolderLoad = folderLoadingEnabled && !special && !provisionalLocation && !query ? getFolderLoadState(currentParent) : null;
+  const { loadFolder, reloadLinkedFolder, getFolderLoadState, folderLoadRevision } = useExplorerFolderView(workspace.draft, wantedFolderIds, ownerDocument);
+  const currentFolderLoad = onDemandFolders && !special && !provisionalLocation && !query ? getFolderLoadState(currentParent) : null;
+  /** The linked folder being displayed, or the one that holds the displayed folder. */
+  const currentLinkId = special || provisionalLocation ? undefined : getContainingLinkId(entryIndex, currentParent);
   const folderPending = currentFolderLoad?.status === "unloaded" || currentFolderLoad?.status === "loading";
   const folderError = currentFolderLoad?.status === "error" ? currentFolderLoad.error ?? "フォルダを読み込めませんでした" : null;
   const retryFolder = () => { void loadFolder(currentParent).catch(() => false); };
@@ -591,6 +601,15 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       if (mounted.current) notify("error", error instanceof Error ? error.message : "フォルダを読み込めませんでした");
       return false;
     }
+  }
+  /** "最新の状態に更新" for a folder of a link: the host lists it again, and the result is reported. */
+  async function refreshLinkedFolder(id: string) {
+    if (!mounted.current || ownerDocument?.defaultView?.closed) return false;
+    const loaded = await reloadLinkedFolder(id).catch(() => false);
+    if (!mounted.current) return loaded;
+    if (loaded) notify("success", "最新の状態に更新しました");
+    else notify("error", currentDraft.current.getFolderLoadState(id).error ?? "最新の状態に更新できませんでした。もう一度お試しください");
+    return loaded;
   }
   const title = locationTitle(location);
   const tabLocations = useMemo(() => Object.fromEntries(
@@ -679,7 +698,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
   // Check the render's policy, not a ref updated after render. Revocation must
   // unmount readers/custom content before their pending results can be shown.
   if (preview) {
-    try { assertExplorerEntryPermissions(entries, [{ id: preview.id, operation: "preview" }], getEntryPermissions); }
+    try { assertExplorerEntryPermissions(entries, [{ id: preview.id, operation: "preview" }], permissionResolver); }
     catch { preview = undefined; }
   }
   useLayoutEffect(() => {
@@ -687,7 +706,8 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (previewId !== null && !preview) updatePreviewId(null);
   }, [previewId, preview]);
-  const { totalSize, fileCount } = entryIndex;
+  // The listing's own files: what linked folders show is neither counted nor saved.
+  const { totalSize, fileCount } = getEntryIndex(listingEntries);
   const locationInfo = useMemo<ExplorerLocationInfo>(() => typeof location === "string"
     ? { kind: "folder", id: location, name: title, path: addressPath }
     : { kind: location === FAVORITES ? "favorites" : "recent", id: null, name: title, path: null },
@@ -826,7 +846,15 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       const dot = nextName.lastIndexOf(".");
       if (entry.kind === "file" && !session.extension && dot > 0 && dot < nextName.length - 1)
         throw new Error("拡張子のないファイルに拡張子を追加することはできません");
-      const commit = currentDraft.current.prepareAction({ action: "rename", ids: [entry.id], name: nextName });
+      const command = { action: "rename" as const, ids: [entry.id], name: nextName };
+      const target = classifyExplorerLinkedAction(currentDraft.current.getEntries(), command);
+      if (target.kind === "linked") {
+        // A refusal stays in the editor; once the host has been asked, its answer is shown as a notice.
+        const started = runLinked(target);
+        cancelRename(session.id);
+        return started ?? true;
+      }
+      const commit = currentDraft.current.prepareAction(command);
       if (!commit) {
         cancelRename(session.id);
         return true;
@@ -902,12 +930,30 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     const creating = type === "create" || type === "createFile";
     if (currentDraft.current.isBusy() || !canShowModal(type, currentOptions.current, currentDraft.current.canRefresh) || (creating && (special || provisionalLocation))) return;
     const capturedIds = creating ? [] : [...ids];
+    let suggested = currentParent;
+    if (creating || type === "delete" || type === "move" || type === "copy") {
+      // What a linked folder shows is changed by the host or not at all, so a refusal is reported
+      // before a name or a destination is asked for.
+      try {
+        const draft = currentDraft.current, shown = draft.getEntries();
+        const here = getExplorerLinkedDestination(shown, currentParent);
+        const linkId = creating ? here : getExplorerLinkedSelection(shown, capturedIds);
+        if (linkId) draft.assertEntryPermissions(creating
+          ? [{ id: currentParent, operation: type === "create" ? "createFolder" : "createFile" }]
+          : checksForExplorerEntries(capturedIds, type));
+        // Entries stay on their side: inside their link, or in the listing.
+        if (!creating && here !== linkId) suggested = linkId ?? "root";
+      } catch (error) {
+        notify("error", error instanceof Error ? error.message : "操作できませんでした");
+        return false;
+      }
+    }
     cancelRename();
     setModalRevision(currentDraft.current.getEditRevision());
     setModal({ type, ids: capturedIds });
     setModalError("");
     setName(type === "createFile" ? "新しいファイル.txt" : "");
-    setDestination(currentParent);
+    setDestination(suggested);
     return true;
   }
   function act(
@@ -919,6 +965,8 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     if (currentDraft.current.isBusy() || !canAct(action, currentOptions.current, ids)) return false;
     try {
       const command = { action, ids: [...ids], ...extra };
+      const target = classifyExplorerLinkedAction(currentDraft.current.getEntries(), command);
+      if (target.kind === "linked") return runLinked(target) ?? false;
       const commit = currentDraft.current.prepareAction(command);
       if (!commit) return false;
       return runEdit({ action, ids: command.ids, parent: command.parent }, () => {
@@ -958,6 +1006,13 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
         name,
         parent: modal.type === "create" || modal.type === "createFile" ? currentParent : destination,
       };
+      const target = classifyExplorerLinkedAction(currentDraft.current.getEntries(), command);
+      if (target.kind === "linked") {
+        // A refusal stays in the dialog; once the host has been asked, the footer shows the progress.
+        const started = runLinked(target);
+        setModal(null);
+        return started ?? false;
+      }
       const commit = currentDraft.current.prepareAction(command);
       if (!commit) {
         setModal(null);
@@ -966,10 +1021,11 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       setModalError("");
       return runEdit({ action: command.action, ids: command.ids, parent: command.parent }, () => {
         if (modalRef.current !== submitted || modalRevision !== currentDraft.current.getEditRevision()) return false;
+        const unlinking = command.action === "delete" && isUnlink(command.ids);
         const changed = commit();
         if (changed) {
           const labels = { create: "フォルダを追加しました", createFile: "ファイルを作成しました",
-            move: "移動しました", copy: "コピーしました", delete: "削除しました" };
+            move: "移動しました", copy: "コピーしました", delete: unlinking ? "リンクを解除しました" : "削除しました" };
           notify("success", labels[command.action], { description: "保存すると変更が確定します" });
           if (command.action === "move" || command.action === "delete") setSelected([]);
           if (command.action === "move") setClipboard(null);
@@ -983,6 +1039,26 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     }
   }
 
+  /**
+   * A command on what a link shows: the host carries it out at once, with progress in the footer.
+   * A refusal is thrown to whoever gave the command, and null means there is nothing to do.
+   */
+  function runLinked(target: ExplorerLinkedCommand, execution?: ExplorerLinkedExecution): Promise<boolean> | null {
+    const started = linkedOperations.start(target, execution);
+    return started && started.then(done => {
+      if (!done || !mounted.current || (target.operation !== "move" && target.operation !== "delete")) return done;
+      // The entries have left their folder; the view may show another one by now.
+      const gone = new Set(target.entryIds);
+      setSelected(ids => ids.some(id => gone.has(id)) ? ids.filter(id => !gone.has(id)) : ids);
+      if (target.operation === "move" && workspace.getClipboard()?.ids.some(id => gone.has(id))) setClipboard(null);
+      return done;
+    });
+  }
+  /** Removing links only: the entries leave the listing, and what they lead to is untouched. */
+  function isUnlink(ids: readonly string[]) {
+    const byId = getEntryIndex(currentDraft.current.getEntries()).byId;
+    return ids.length > 0 && ids.every(id => byId.get(id)?.linked);
+  }
   function discardChanges(): boolean {
     const draft = currentDraft.current;
     if (!mounted.current || ownerDocument?.defaultView?.closed || currentOptions.current.readOnly || draft.isBusy()) return false;
@@ -1271,6 +1347,11 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       return;
     }
     const ids = selectedSet.has(entry.id) ? selected : [entry.id];
+    // Entries shown inside a link are dragged only where the host moves or copies them.
+    if (!canDragEntries(ids)) {
+      event.preventDefault();
+      return;
+    }
     draggedIdsRef.current = ids;
     setSelected(ids);
     event.dataTransfer.setData(
@@ -1280,6 +1361,34 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     event.dataTransfer.effectAllowed = features.copy && features.move ? "copyMove" : features.copy ? "copy" : "move";
     removeDragPreview.current?.();
     removeDragPreview.current = createExplorerDragPreview(event.currentTarget as HTMLElement, event.dataTransfer, entry.name, ids.length);
+  }
+  function canDragEntries(ids: readonly string[]) {
+    const draft = currentDraft.current;
+    try {
+      if (!getExplorerLinkedSelection(draft.getEntries(), ids)) return true;
+    } catch { return false; }
+    return (["move", "copy"] as const).some(action => {
+      if (!canAct(action, currentOptions.current)) return false;
+      try { draft.assertEntryPermissions(checksForExplorerEntries(ids, action)); return true; }
+      catch { return false; }
+    });
+  }
+  /**
+   * A drop that involves a linked folder: files or entries onto a folder of a link, or entries
+   * dragged out of one. It is possible only inside one link, for an operation the host takes on.
+   * Null when no link is involved.
+   */
+  function linkedDropAllowed(destination: string, operation: "upload" | "move" | "copy", ids: readonly string[] | null): boolean | null {
+    const draft = currentDraft.current, shown = draft.getEntries();
+    try {
+      const target = getExplorerLinkedDestination(shown, destination);
+      const source = operation === "upload" ? target : getExplorerLinkedSelection(shown, ids ?? []);
+      if (!target && !source) return null;
+      if (target !== source) return false;
+      draft.assertEntryPermissions(operation === "upload" ? [{ id: destination, operation }]
+        : checksForExplorerAction(shown, { action: operation, ids: [...ids ?? []], parent: destination }));
+      return true;
+    } catch { return false; }
   }
   function endDrag() {
     draggedIdsRef.current = null;
@@ -1298,18 +1407,22 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     event.stopPropagation();
     const sameFolder = internal && !event.ctrlKey && draggedIdsRef.current !== null &&
       isSameFolderMove(entries, draggedIdsRef.current, id);
-    let invalidDestination = false;
-    try { validateDestination(entries, internal && draggedIdsRef.current ? selectionRoots(entries, draggedIdsRef.current) : [], id); }
-    catch { invalidDestination = true; }
+    const linkedDrop = linkedDropAllowed(id, !internal ? "upload" : event.ctrlKey ? "copy" : "move", draggedIdsRef.current);
+    let invalidDestination = linkedDrop === false;
+    if (linkedDrop === null) {
+      try { validateDestination(entries, internal && draggedIdsRef.current ? selectionRoots(entries, draggedIdsRef.current) : [], id); }
+      catch { invalidDestination = true; }
+    }
     // During dragover the protected transfer may expose only "Files". Allow
     // either import kind here, then validate the actual file/folder mix on drop.
     if (busy || currentOptions.current.readOnly || invalidDestination || sameFolder || (internal ? !canAct(event.ctrlKey ? "copy" : "move", currentOptions.current) : !(currentOptions.current.features.uploadFiles || currentOptions.current.features.uploadFolders))) {
       event.dataTransfer.dropEffect = "none";
       setDragOver(null);
-      return;
+      return false;
     }
     setDragOver(id);
     event.dataTransfer.dropEffect = internal ? (event.ctrlKey ? "copy" : "move") : "copy";
+    return true;
   }
   function drop(event: DragEvent, id: string) {
     event.preventDefault();
@@ -1356,8 +1469,10 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       }
     }
   }
+  const linkedOperations = useExplorerLinkedOperations({ draft: workspace.draft, ownerDocument, notify, showProgress: showImportProgress });
   const uploadImport = useExplorerUpload({
     draft: workspace.draft,
+    startLinked: runLinked,
     uploadFiles: features.uploadFiles,
     uploadFolders: features.uploadFolders,
     registerImport: workspace.registerImport,
@@ -1376,6 +1491,10 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     async loadFolder(id, loadOptions) {
       if (!mounted.current || ownerDocument?.defaultView?.closed) return false;
       return loadFolder(id, loadOptions);
+    },
+    async reloadLinkedFolder(id) {
+      if (!mounted.current || ownerDocument?.defaultView?.closed) return false;
+      return reloadLinkedFolder(id).catch(() => false);
     },
     loadMoreSearchResults: () => mounted.current && !ownerDocument?.defaultView?.closed && loadMoreSearchResults(),
     async execute(command) {
@@ -1414,6 +1533,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     return workspace.commands.register({
       getEntries: () => committedCommands.current.getEntries(),
       loadFolder: (id, loadOptions) => committedCommands.current.loadFolder(id, loadOptions),
+      reloadLinkedFolder: id => committedCommands.current.reloadLinkedFolder(id),
       loadMoreSearchResults: () => committedCommands.current.loadMoreSearchResults(),
       execute: action => committedCommands.current.execute(action),
       upload: (files, parentId) => committedCommands.current.upload(files, parentId),
@@ -1590,13 +1710,18 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     if (action === "createFolder") showModal("create", []);
     else chooseFiles(action === "addFolders");
   }
+  // The host's props object is new on each of its renders and the same across our own state
+  // changes. Menus and buttons take the resolver from this object, so they ask again after every
+  // host render: the host may answer from state that changed without passing another function.
+  const permissionSource = useMemo(() => hostProps.getEntryPermissions || permissionResolver
+    ? { getEntryPermissions: permissionResolver } : undefined, [hostProps, permissionResolver]);
   const canAddHere = !special && !provisionalLocation && !query && !readOnly &&
     (features.uploadFiles || features.uploadFolders || features.createFolder);
   // An empty folder offers only the additions that its folder would accept.
   // Asked again on every host render, like the menus: hostProps is new exactly then.
   const additionDenials = useMemo<ExplorerOperationDenials>(() => canAddHere
-    ? explorerOperationDenials(entries, { parent: currentParent }, hostProps.getEntryPermissions) : {},
-  [canAddHere, entries, currentParent, hostProps]);
+    ? explorerOperationDenials(entries, { parent: currentParent }, permissionSource?.getEntryPermissions) : {},
+  [canAddHere, entries, currentParent, permissionSource]);
   const emptyStateActions: ExplorerEmptyStateRenderContext["actions"] = canAddHere ? {
     ...(features.uploadFiles && !additionDenials.upload ? { addFiles: () => runEmptyStateAction("addFiles") } : {}),
     ...(features.uploadFolders && !additionDenials.upload ? { addFolders: () => runEmptyStateAction("addFolders") } : {}),
@@ -1776,10 +1901,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     previewTrigger,
     fileActivationEnabled: Boolean(interaction?.onFileActivate),
     renderIcon,
-    // The host's props object is new on each of its renders and the same across our own state
-    // changes. Menus and buttons take the resolver from it, so they ask again after every host
-    // render: the host may answer from state that changed without passing another function.
-    permissionSource: getEntryPermissions ? hostProps : undefined,
+    permissionSource,
     tabLocations,
     requestedLocation,
     location,
@@ -1795,10 +1917,15 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     setSearchConditions,
     searchParams: searchParams.params,
     folderLoadingEnabled,
+    onDemandFolders,
     folderLoadRevision,
     getFolderLoadState,
     loadFolder,
     loadFolderTree,
+    currentLinkId,
+    /** The linked folder that a folder is or lies in. */
+    getLinkId: (folderId: string) => getContainingLinkId(getEntryIndex(currentDraft.current.getEntries()), folderId),
+    refreshLinkedFolder,
     folderPending,
     folderError,
     retryFolder,

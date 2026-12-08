@@ -6,6 +6,7 @@ import { ExplorerWorkspaceView } from "./explorer";
 import type { ExplorerProps } from "./props";
 import type { ExplorerPickerDialogProps, ExplorerPickerHandle, ExplorerPickerProps } from "./picker-props";
 import { resolveExplorerPickerItems } from "./model/picker";
+import type { ExplorerEntry } from "./model/draft";
 import { useExplorerFields } from "./state/explorer-context";
 import { useExplorerWorkspace, type ExplorerWorkspace } from "./state/use-explorer-workspace";
 import { Dialog } from "./ui/explorer-overlays";
@@ -30,6 +31,10 @@ function createPickerBridge() {
   };
 }
 type PickerBridge = ReturnType<typeof createPickerBridge>;
+/** Anything that is not a list is passed on, for the usual checks to report. */
+function withoutLinks<T extends readonly ExplorerEntry[]>(entries: T): T {
+  return Array.isArray(entries) && entries.some(entry => entry?.linked) ? entries.filter(entry => !entry?.linked) as unknown as T : entries;
+}
 type SessionProps = ExplorerPickerProps & { onAccepted?(): void; onCancelled?(): void };
 
 /** Embedded file/folder picker. Display operations share the Explorer controller. */
@@ -40,8 +45,15 @@ export function ExplorerPicker(props: ExplorerPickerProps) {
 function PickerSession({ ref, kind = "file", multiple = false, initialSelectedIds,
   onConfirm, onCancel, onSelectionChange, confirmLabel, cancelLabel, footerMessage, onAccepted, onCancelled,
   ...explorerProps }: SessionProps) {
+  // What a link shows belongs to its source, not to the listing that is chosen from: links are left out.
+  const [initialEntries] = useState(() => withoutLinks(explorerProps.initialEntries));
+  const { onRefresh, onLoadFolder } = explorerProps;
+  const refresh = useMemo(() => onRefresh && (async () => withoutLinks(await onRefresh())), [onRefresh]);
+  const loadFolder = useMemo<ExplorerProps["onLoadFolder"]>(() => onLoadFolder &&
+    (async (request, context) => withoutLinks(await onLoadFolder(request, context))), [onLoadFolder]);
   const props: ExplorerProps = {
-    ...explorerProps, ref: undefined, readOnly: true, onSave: undefined, onEditRequest: undefined,
+    ...explorerProps, initialEntries, onRefresh: refresh, onLoadFolder: loadFolder, linkedFolders: undefined,
+    ref: undefined, readOnly: true, onSave: undefined, onEditRequest: undefined,
     // Host commands and host drops belong to the editable Explorer; a JavaScript caller cannot bring them in.
     getHeaderItems: undefined, externalDrop: undefined,
     selectedFileMode: "select", warnOnUnsavedChanges: false,

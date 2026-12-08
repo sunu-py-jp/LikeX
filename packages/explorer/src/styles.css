@@ -399,6 +399,9 @@ SOFTWARE.
   .lxe\:right-3:where([data-likex-explorer], [data-likex-explorer] *) {
     right: calc(var(--lxe-spacing) * 3);
   }
+  .lxe\:bottom-0:where([data-likex-explorer], [data-likex-explorer] *) {
+    bottom: 0px;
+  }
   .lxe\:bottom-12:where([data-likex-explorer], [data-likex-explorer] *) {
     bottom: calc(var(--lxe-spacing) * 12);
   }

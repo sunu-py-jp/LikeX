@@ -75,7 +75,9 @@ function copyEntry(value: unknown): ExplorerEntry {
   const attributes = source.attributes && "value" in source.attributes ? source.attributes.value as ExplorerEntry["attributes"] : undefined;
   return { id: text(source, "id"), parent: text(source, "parent"), name: text(source, "name"), kind, size,
     mime: text(source, "mime"), createdAt: text(source, "createdAt"), updatedAt: text(source, "updatedAt"), favorite, source: content,
-    ...(attributes !== undefined ? { attributes } : {}) };
+    ...(attributes !== undefined ? { attributes } : {}),
+    // The snapshot validates the link mark together with the hierarchy.
+    ...(source.linked && "value" in source.linked && source.linked.value !== undefined ? { linked: source.linked.value as boolean } : {}) };
 }
 
 /** Resolve an entire selection without fetching content or changing the draft.

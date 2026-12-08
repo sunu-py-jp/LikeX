@@ -362,3 +362,25 @@ const invalidHeaderItem: ExplorerHeaderItem = { id: "export", label: "書き出�
 // @ts-expect-error A registration needs its handler.
 const invalidDrop: ExplorerExternalDropOptions = { types: ["text/uri-list"] };
 void [hostExtensionView, hostExtensionPopup, invalidHeaderItem, invalidDrop];
+
+// Linked folders: a folder of the listing whose contents the host loads, and changes, on request.
+import type { ExplorerLinkedFoldersOptions, ExplorerLinkedOperationEvent, ExplorerHandle as LinkedHandle, ExplorerPickerProps as LinkedPickerProps } from "__EXPLORER_IMPORT__";
+const linkedListing: ExplorerEntry[] = [{ id: "link-sales", parent: "root", name: "営業資料", kind: "folder", size: 0, mime: "", source: null, favorite: 0,
+  createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", linked: true, attributes: { provider: "sharepoint", siteId: "sales" } }];
+const linkedFolders: ExplorerLinkedFoldersOptions = {
+  load: async ({ link, folder }, { signal }) => signal.aborted || link.attributes?.provider !== "sharepoint" ? [] : [{ ...linkedListing[0], id: `${folder.id}/a`, parent: folder.id, linked: false }],
+  operations: { rename: async ({ entry, name }, { signal }) => void [entry.linkId, name, signal], delete: ({ entries: removed }) => void removed.length },
+};
+const addLinkedFolder: ExplorerContextMenuProvider = context => context.target.kind !== "background" || context.target.parentId === null ? [] : [{
+  id: "link-sharepoint", label: "SharePointのフォルダをリンク", placement: "create",
+  onSelect: () => ({ change: { type: "action", action: { action: "create", name: "営業資料", parent: "root", linked: true, attributes: { provider: "sharepoint" } } } }) }];
+const linkedView = <Explorer initialEntries={linkedListing} linkedFolders={linkedFolders} getContextMenuItems={addLinkedFolder}
+  getEntryPermissions={entry => entry.kind !== "root" && entry.linkId ? { delete: false } : undefined}
+  onEvent={event => { if (event.type === "linked-operation") { const operation: ExplorerLinkedOperationEvent["operation"] = event.operation; void operation; } }} />;
+const linkedPopup = <ExplorerPopup initialEntries={linkedListing} linkedFolders={linkedFolders} renderTrigger={() => null} />;
+const reloadLinked = (handle: LinkedHandle): Promise<boolean> => handle.reloadLinkedFolder("link-sales");
+// @ts-expect-error The picker does not show linked folders.
+const linkedPicker: LinkedPickerProps = { initialEntries: linkedListing, linkedFolders };
+// @ts-expect-error A link's contents need a loader.
+const invalidLinkedFolders: ExplorerLinkedFoldersOptions = { operations: {} };
+void [linkedView, linkedPopup, reloadLinked, linkedPicker, invalidLinkedFolders];

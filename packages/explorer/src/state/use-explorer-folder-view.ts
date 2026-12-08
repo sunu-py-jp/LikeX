@@ -7,7 +7,8 @@ import type { useExplorerDraft } from "./use-explorer-draft";
 type Draft = ReturnType<typeof useExplorerDraft>;
 /** Each pane owns cancellable leases; the shared draft deduplicates their requests. */
 export function useExplorerFolderView(draft: Draft, folderIds: readonly string[], ownerDocument: Document | null) {
-  const { loadFolder: load, getFolderLoadState, folderLoadingEnabled, folderLoadRevision } = draft;
+  // Folders are listed on demand when the listing is partial or holds linked folders.
+  const { loadFolder: load, reloadLinkedFolder: reload, getFolderLoadState, onDemandFolders: folderLoadingEnabled, folderLoadRevision } = draft;
   const leases = useRef(new Map<string, { controller: AbortController; pending: boolean; failed: boolean }>());
   const explicit = useRef(new Set<AbortController>());
   const mounted = useRef(true);
@@ -62,24 +63,29 @@ export function useExplorerFolderView(draft: Draft, folderIds: readonly string[]
       });
     }
   }, [key, folderLoadingEnabled, folderLoadRevision, load, getFolderLoadState, busy, suspended, completionRevision]);
-  const loadFolder = useCallback(async (id: string, options: ExplorerFolderLoadOptions = {}) => {
-    if (!mounted.current || options.signal?.aborted) return false;
+  /** A request this pane asked for by name: it ends with the pane, and an interruption is shown as an error to retry. */
+  const request = useCallback(async (id: string, signal: AbortSignal | undefined, start: (signal: AbortSignal) => Promise<boolean>) => {
+    if (!mounted.current || signal?.aborted) return false;
     setInterruptedIds(previous => { if (!previous.has(id)) return previous; const next = new Set(previous); next.delete(id); return next; });
     const controller = new AbortController(), cancel = () => controller.abort();
     explicit.current.add(controller);
-    options.signal?.addEventListener("abort", cancel, { once: true });
+    signal?.addEventListener("abort", cancel, { once: true });
     try {
-      const loaded = await load(id, { ...options, signal: controller.signal });
+      const loaded = await start(controller.signal);
       if (!loaded && mounted.current && !controller.signal.aborted && getFolderLoadState(id).status === "unloaded")
         setInterruptedIds(previous => new Set([...previous, id]));
       return loaded;
     }
-    finally { options.signal?.removeEventListener("abort", cancel); explicit.current.delete(controller); }
-  }, [load, getFolderLoadState]);
+    finally { signal?.removeEventListener("abort", cancel); explicit.current.delete(controller); }
+  }, [getFolderLoadState]);
+  const loadFolder = useCallback((id: string, options: ExplorerFolderLoadOptions = {}) =>
+    request(id, options.signal, signal => load(id, { ...options, signal })), [request, load]);
+  /** Ask the host again for a folder of a link. */
+  const reloadLinkedFolder = useCallback((id: string) => request(id, undefined, signal => reload(id, signal)), [request, reload]);
   const readFolderState = useCallback((id: string) => {
     const state = getFolderLoadState(id);
     return state.status === "unloaded" && interruptedIds.has(id)
       ? { status: "error" as const, error: "読み込みが中止されました。再試行してください" } : state;
   }, [getFolderLoadState, interruptedIds]);
-  return { loadFolder, getFolderLoadState: readFolderState, folderLoadRevision: folderLoadRevision + completionRevision };
+  return { loadFolder, reloadLinkedFolder, getFolderLoadState: readFolderState, folderLoadRevision: folderLoadRevision + completionRevision };
 }

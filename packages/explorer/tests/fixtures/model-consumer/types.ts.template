@@ -145,3 +145,29 @@ const linkedProvider: ExplorerAttributeValue | undefined = applyAction(snapshot,
 // @ts-expect-error Attributes hold JSON values only.
 const invalidAttributes: ExplorerEntryAttributes = { openedAt: new Date() };
 void [linkedProvider, invalidAttributes];
+
+// Linked folders: the link is an entry; its contents and the requests to the host are described without a screen.
+import { prepareExplorerLinkedEntries, replaceExplorerLinkedEntries, mergeExplorerLinkedEntries, composeExplorerLinkedPermissions,
+  classifyExplorerLinkedAction, classifyExplorerLinkedUpload, describeExplorerLinkedCommand, prepareExplorerLinkedUpload,
+  type ExplorerLinkedFoldersOptions, type ExplorerLinkedFolderLoadHandler, type ExplorerLinkedOperations, type ExplorerLinkedOperation,
+  type ExplorerLinkedCommandTarget, type ExplorerLinkedRequest, type ExplorerLinkedUploadFile, type ExplorerLinkedOperationEvent } from '__MODEL_IMPORT__';
+const addLink: ExplorerAction = { action: 'create', name: '営業資料', linked: true, attributes: { provider: 'sharepoint' } };
+const withLink: ExplorerSnapshot = applyAction(snapshot, addLink);
+const linkEntry: ExplorerEntry = { ...withLink.entries[0], linked: true };
+const loadLinked: ExplorerLinkedFolderLoadHandler = async ({ link, folder }, { signal }) => signal.aborted || !link.linked ? [] : [{ ...linkEntry, id: `${folder.id}/a`, parent: folder.id, linked: false }];
+const linkedOperations: ExplorerLinkedOperations = { rename: ({ link, entry, name }) => void [link.id, entry.linkId, name], upload: async ({ files }) => void files.map(file => file.relativePath) };
+const linkedOptions: ExplorerLinkedFoldersOptions = { load: loadLinked, operations: linkedOperations };
+const linkedShown: readonly ExplorerEntry[] = mergeExplorerLinkedEntries(withLink.entries,
+  replaceExplorerLinkedEntries([], linkEntry.id, prepareExplorerLinkedEntries(withLink.entries, linkEntry.id, [])).entries);
+const linkedTarget: ExplorerLinkedCommandTarget = classifyExplorerLinkedAction(linkedShown, { action: 'delete', ids: ['a'] });
+const linkedUploadTarget: ExplorerLinkedCommandTarget = classifyExplorerLinkedUpload(linkedShown, linkEntry.id);
+const linkedFiles: readonly ExplorerLinkedUploadFile[] = prepareExplorerLinkedUpload([new File(['x'], 'a.txt')]).files;
+const linkedRequest: ExplorerLinkedRequest | null = linkedTarget.kind === 'linked' ? describeExplorerLinkedCommand(linkedShown, linkedTarget, linkedFiles) : null;
+const linkedResolver: ExplorerEntryPermissionsResolver = composeExplorerLinkedPermissions(undefined, linkedOperations);
+const linkedOperation: ExplorerLinkedOperation = 'move';
+const linkedEvent: ExplorerLinkedOperationEvent = { type: 'linked-operation', status: 'cancelled', operation: linkedOperation, linkId: linkEntry.id, entryIds: [] };
+// @ts-expect-error The link flag is a boolean.
+const invalidLink: ExplorerAction = { action: 'create', name: '営業資料', linked: 'sharepoint' };
+// @ts-expect-error A handler is given for a known operation.
+const invalidLinkedOperations: ExplorerLinkedOperations = { favorite() {} };
+void [linkedOptions, linkedUploadTarget, linkedRequest, linkedResolver, linkedEvent, invalidLink, invalidLinkedOperations];

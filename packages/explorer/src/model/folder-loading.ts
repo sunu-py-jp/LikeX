@@ -14,10 +14,11 @@ export type ExplorerFolderLoadingOptions = Readonly<{
 }>;
 export type ExplorerFolderLoadOptions = Readonly<{ recursive?: boolean; signal?: AbortSignal }>;
 export type ExplorerFolderLoadState = Readonly<{ status: "unloaded" | "loading" | "loaded" | "error"; error: string | null }>;
+/** `linkId` is set when the folder is a linked folder or is shown inside one. */
 export type ExplorerFolderLoadEvent =
-  | Readonly<{ type: "folder-load"; status: "start"; folderId: string; path: string }>
-  | Readonly<{ type: "folder-load"; status: "success"; folderId: string; path: string; addedCount: number }>
-  | Readonly<{ type: "folder-load"; status: "error"; folderId: string; path: string; message: string }>;
+  | Readonly<{ type: "folder-load"; status: "start"; folderId: string; path: string; linkId?: string }>
+  | Readonly<{ type: "folder-load"; status: "success"; folderId: string; path: string; addedCount: number; linkId?: string }>
+  | Readonly<{ type: "folder-load"; status: "error"; folderId: string; path: string; message: string; linkId?: string }>;
 
 /** @internal Validate the host's initial completeness declarations. */
 export function initialExplorerLoadedFolders(entries: readonly ExplorerEntry[], ids: readonly string[] = []): Set<string> {
@@ -80,6 +81,7 @@ export function assertExplorerFoldersLoaded(entries: readonly ExplorerEntry[], c
       }
     }
   }
-  for (const id of required) if (!isLoaded(id))
+  // A link's contents are no part of the listing, so no operation on the listing waits for them.
+  for (const id of required) if (!(id !== "root" && index.byId.get(id)?.linked) && !isLoaded(id))
     throw new Error(`フォルダ「${index.byId.get(id)?.name ?? id}」の「配下を読み込む」を実行してから操作してください`);
 }

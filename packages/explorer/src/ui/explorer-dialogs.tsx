@@ -11,6 +11,7 @@ import {
   HardDrive,
   Loader2,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
@@ -27,7 +28,8 @@ import {
   formatEntryDate,
 } from "../model/entries";
 import { ExplorerPreviewContent } from "./explorer-preview-content";
-import { getEntryIndex } from "../model/entry-index";
+import { getContainingLinkId, getEntryIndex } from "../model/entry-index";
+import { getExplorerLinkedSelection } from "../model/linked-folders";
 import { isComposingKeyEvent, shortcutLabel } from "../model/keyboard";
 import type { ExplorerUploadPrompt } from "../state/use-explorer-upload";
 
@@ -204,13 +206,31 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
     readOnly,
     canRefresh,
     fileActivationEnabled,
-  } = useExplorerFields("rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "openEntry", "download", "externalDownload", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh", "fileActivationEnabled");
+    currentLinkId,
+  } = useExplorerFields("currentLinkId", "rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "openEntry", "download", "externalDownload", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh", "fileActivationEnabled");
   const entryIndex = getEntryIndex(entries);
+  // Entries stay on their side: those shown inside a link go to a folder of that link, the listing's to the listing.
+  const selectionLinkId = useMemo(() => {
+    if (modal?.type !== "move" && modal?.type !== "copy" && modal?.type !== "delete") return undefined;
+    try { return getExplorerLinkedSelection(entries, modal.ids ?? []); }
+    catch { return undefined; }
+  }, [entries, modal]);
+  const destinationLinkId = modal?.type === "delete" ? undefined : selectionLinkId;
+  // What a link shows is changed at its source, at once: there is no save to wait for and nothing to discard.
+  const atSource = "「変更を破棄」では元に戻せません。";
   const destinations = useMemo(() => {
     if (modal?.type !== "move" && modal?.type !== "copy") return [];
     const blocked = new Set(selectionRoots(entries, modal.ids ?? []).flatMap(root => subtreeEntries(entries, root.id).map(entry => entry.id)));
-    return entries.filter(entry => entry.kind === "folder" && !blocked.has(entry.id));
-  }, [entries, modal]);
+    return entries.filter(entry => entry.kind === "folder" && !blocked.has(entry.id) && getContainingLinkId(entryIndex, entry.id) === destinationLinkId);
+  }, [entries, entryIndex, modal, destinationLinkId]);
+  const { deleted, unlinking, removesLinks } = useMemo(() => {
+    const deleted = modal?.type === "delete" ? (modal.ids ?? []).map(id => entryIndex.byId.get(id)) : [];
+    return { deleted,
+      // Removing links takes them out of the listing; what they lead to stays.
+      unlinking: deleted.length > 0 && deleted.every(entry => entry?.linked),
+      // A deleted folder takes the links below it out of the listing as well.
+      removesLinks: deleted.some(entry => entry && subtreeEntries(entries, entry.id).some(item => item.linked)) };
+  }, [entries, entryIndex, modal]);
   const detailsSize = useMemo(() => details?.kind === "folder"
     ? subtreeEntries(entries, details.id).reduce((sum, entry) => sum + entry.size, 0)
     : details?.size ?? 0, [entries, details]);
@@ -320,10 +340,11 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
               {modal?.type === "help"
                 ? "ファイル一覧で使えるショートカットです。"
                 : modal?.type === "create"
-                  ? `「${title}」にフォルダを作成します。`
+                  ? `「${title}」にフォルダを作成します。${currentLinkId ? `リンク先にすぐ作成され、${atSource}` : ""}`
                   : modal?.type === "createFile"
-                    ? `「${title}」に空のファイルを作成します。`
-                    : `${modal?.ids?.length ?? 0}項目の保存先を選んでください。`}
+                    ? `「${title}」に空のファイルを作成します。${currentLinkId ? `リンク先にすぐ作成され、${atSource}` : ""}`
+                    : `${modal?.ids?.length ?? 0}項目の保存先を選んでください。${destinationLinkId
+                      ? `リンク先ですぐに${modal?.type === "move" ? "移動" : "コピー"}され、${atSource}` : ""}`}
             </Dialog.Description>
           </header>
           {isCreation ? (
@@ -391,7 +412,7 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                 className="lxe:max-h-[310px] lxe:overflow-auto lxe:rounded-[9px] lxe:border lxe:border-[var(--explorer-border)] lxe:p-[5px]"
                 aria-label="保存先"
               >
-                <button
+                {!destinationLinkId && <button
                   type="button"
                   disabled={busy}
                   className={`lxe:flex lxe:w-full lxe:items-center lxe:gap-2.5 lxe:rounded-[5px] lxe:px-3 lxe:py-[11px] lxe:text-left lxe:outline-none lxe:focus-visible:ring-2 lxe:focus-visible:ring-inset lxe:focus-visible:ring-[var(--explorer-accent)] lxe:disabled:pointer-events-none lxe:disabled:opacity-45 ${destination === "root" ? "lxe:bg-[var(--explorer-selection)] lxe:text-[var(--explorer-accent)]" : "lxe:text-[var(--explorer-muted)] lxe:hover:bg-[var(--explorer-hover)]"}`}
@@ -409,7 +430,7 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                   {destination === "root" && (
                     <Check size={17} aria-hidden="true" />
                   )}
-                </button>
+                </button>}
                 {destinations
                   .map((entry) => (
                     <button
@@ -508,15 +529,20 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
         <AlertSurface>
           <header>
             <div className="lxe:mb-3 lxe:grid lxe:size-[45px] lxe:place-items-center lxe:rounded-xl lxe:bg-[var(--explorer-danger)]/10 lxe:text-[var(--explorer-danger)]">
-              <Trash2 size={24} aria-hidden="true" />
+              {unlinking ? <Unlink size={24} aria-hidden="true" /> : <Trash2 size={24} aria-hidden="true" />}
             </div>
             <AlertDialog.Title className={titleClass}>
-              {modal?.ids?.length === 1
-                ? `「${entryIndex.byId.get(modal.ids?.[0] ?? "")?.name ?? "項目"}」を削除しますか？`
-                : `${modal?.ids?.length ?? 0}項目を削除しますか？`}
+              {deleted.length === 1
+                ? `「${deleted[0]?.name ?? "項目"}」${unlinking ? "のリンクを解除しますか？" : "を削除しますか？"}`
+                : unlinking ? `${deleted.length}件のリンクを解除しますか？` : `${deleted.length}項目を削除しますか？`}
             </AlertDialog.Title>
             <AlertDialog.Description className={descriptionClass}>
-              フォルダ内のファイルも削除対象になります。保存するまでは「変更を破棄」で元に戻せます。
+              {unlinking
+                ? "一覧からリンクを取り除きます。リンク先のファイルやフォルダは削除されません。保存するまでは「変更を破棄」で元に戻せます。"
+                : modal?.type === "delete" && selectionLinkId
+                ? `リンク先からすぐに削除され、${atSource}フォルダ内のファイルも削除対象になります。`
+                : `フォルダ内のファイルも削除対象になります。${removesLinks
+                  ? "リンクされたフォルダはリンクだけが解除され、リンク先のファイルやフォルダは削除されません。" : ""}保存するまでは「変更を破棄」で元に戻せます。`}
             </AlertDialog.Description>
           </header>
           <p className={errorClass} role="alert">
@@ -540,10 +566,12 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
                   className="lxe:animate-spin"
                   aria-hidden="true"
                 />
+              ) : unlinking ? (
+                <Unlink size={16} aria-hidden="true" />
               ) : (
                 <Trash2 size={16} aria-hidden="true" />
               )}
-              削除する
+              {unlinking ? "リンクを解除" : "削除する"}
             </button>
           </div>
         </AlertSurface>

@@ -38,7 +38,10 @@ export function cloneDownloadRequest(request: ExplorerItemInfo): ExplorerItemInf
   return { ...request, source: request.source ? { ...request.source } : null };
 }
 
-/** Describe a validated draft subtree without reading file bodies or imposing ZIP limits. */
+/**
+ * Describe a validated draft subtree without reading file bodies or imposing ZIP limits.
+ * Linked folders below the item are left out: what they show is not part of the listing.
+ */
 export function createDownloadItems(
   entries: readonly ExplorerEntry[],
   id: string,
@@ -60,7 +63,7 @@ export function createDownloadItems(
     if (entry.kind !== "folder") continue;
     const children = index.childrenByParent.get(entry.id) ?? [];
     for (let position = children.length - 1; position >= 0; position--)
-      pending.push({ entry: children[position], parentPath: archivePath });
+      if (!children[position].linked) pending.push({ entry: children[position], parentPath: archivePath });
   }
   return items;
 }

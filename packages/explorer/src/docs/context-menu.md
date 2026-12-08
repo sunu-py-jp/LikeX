@@ -191,7 +191,9 @@ return { change: { type: "action", action: {
 } } };
 ```
 
-`action` は [`ExplorerAction`](./api-reference.md#mounted-commands) です。作成操作 `create` / `createFile` には `attributes` を指定でき、[外部の文書を指す項目](#linked-documents)を作れます。作成以外の操作に `attributes` を付けるとエラーになります。
+`action` は [`ExplorerAction`](./api-reference.md#mounted-commands) です。作成操作 `create` / `createFile` には `attributes` を指定でき、[外部の文書を指す項目](#linked-documents)を作れます。作成以外の操作に `attributes` を付けるとエラーになります。`create` に `linked: true` を付けると、[リンクフォルダ](./linked-folders.md)を追加できます。
+
+対象や追加先がリンクフォルダの中にある変更は、下書きに入れず `linkedFolders.operations` のハンドラーへ渡します。親アプリが引き受けていない操作はエラーになります。[中身の変更を親アプリへ任せる](./linked-folders.md#linked-operations)
 
 ハンドラー内で直接下書きや親の保存済みデータを書き換えず、変更プランを返してください。そうすることで確認前の反映を防ぎ、既存の編集許可・検証を維持します。親が外部APIに対して行った変更を、キャンセル時に自動で取り消す機能はありません。
 

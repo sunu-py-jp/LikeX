@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, Eraser, FileText, Presentation, Share2, Sheet } from "lucide-react";
+import { Download, Eraser, FileText, FolderSymlink, Presentation, Share2, Sheet } from "lucide-react";
 import Explorer, {
-  type ExplorerContextMenuProvider, type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
-  type ExplorerHandle, type ExplorerHeaderItemProvider, type ExplorerSaveHandler,
+  type ExplorerContextMenuItem, type ExplorerContextMenuProvider, type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
+  type ExplorerHandle, type ExplorerHeaderItemProvider, type ExplorerItemInfo, type ExplorerLinkedFoldersOptions, type ExplorerSaveHandler,
 } from "@likex/explorer";
+import { createLinkedFolderSource, linkedLibraries, type LinkedLibrary } from "./demo/linked-folder-source";
 import "../../../packages/explorer/src/styles.css";
 import "./demo/host-extensions-demo.css";
 
@@ -24,7 +25,17 @@ const providers = {
   "google-slides": { label: "スライド", extension: ".pptx", format: "PowerPoint", Icon: Presentation, documents: ["月次報告", "製品紹介", "キックオフ資料"] },
 } as const;
 type Provider = keyof typeof providers;
-type PickRequest = { provider: Provider; container: HTMLElement | null; resolve(title: string | null): void };
+type PickRequest = { heading: string; note: string; choices: readonly Readonly<{ value: string; label: string }>[]; container: HTMLElement | null; resolve(value: string | null): void };
+
+const linkedOperationLabels = { createFile: "ファイルの作成", createFolder: "フォルダの作成", upload: "アップロード", rename: "名前の変更", delete: "削除", move: "移動", copy: "コピー" } as const;
+const linkedStatusLabels = { success: "完了", error: "失敗", cancelled: "キャンセル" } as const;
+/** Same names are refused, so the host picks a free one. */
+function freeName(entries: readonly ExplorerItemInfo[], parent: string, title: string, extension = "") {
+  const taken = new Set(entries.filter(entry => entry.parent === parent).map(entry => entry.name.toLowerCase()));
+  let name = `${title}${extension}`;
+  for (let index = 2; taken.has(name.toLowerCase()); index++) name = `${title} (${index})${extension}`;
+  return name;
+}
 
 const at = "2026-12-01T00:00:00.000Z";
 const folder = (id: string, name: string): ExplorerEntry =>
@@ -32,6 +43,8 @@ const folder = (id: string, name: string): ExplorerEntry =>
 function createWorkspace() {
   const files = new Map<string, Blob>([["body-readme", new Blob(["右クリック、ヘッダー、ドラッグで親アプリの機能を試せます。\n"], { type: "text/plain" })]]);
   const entries: ExplorerEntry[] = [folder("folder-projects", "案件"), folder("folder-shared", "共有資料"),
+    // A link is one folder of the listing. What is inside it is never listed here: the Explorer asks for it when it is opened.
+    { ...folder("link-sales", linkedLibraries.sales), linked: true, attributes: { provider: "sharepoint", library: "sales" } },
     { id: "file-readme", parent: "root", name: "はじめに.txt", kind: "file", size: files.get("body-readme")!.size, mime: "text/plain",
       createdAt: at, updatedAt: at, favorite: 0, source: { kind: "existing", id: "body-readme" } }];
   return { entries, files };
@@ -48,6 +61,17 @@ export default function ExplorerHostDemo() {
   const [log, setLog] = useState<string[]>([]);
   const record = useCallback((line: string) => setLog(previous => [line, ...previous].slice(0, 14)), []);
   const [pick, setPick] = useState<PickRequest | null>(null);
+  /** Opens the host's own chooser inside the view that asked. */
+  const choose = useCallback((request: Omit<PickRequest, "resolve">, signal: AbortSignal) => new Promise<string | null>(resolve => {
+    setPick({ ...request, resolve });
+    signal.addEventListener("abort", () => resolve(null), { once: true });
+  }).finally(() => setPick(null)), []);
+
+  // ---- 0. Linked folders: the contents come from the host, and so does every change to them ----
+  const [source] = useState(createLinkedFolderSource);
+  const [linkedWritable, setLinkedWritable] = useState(false);
+  const linkedFolders = useMemo<ExplorerLinkedFoldersOptions>(
+    () => ({ load: source.load, ...(linkedWritable ? { operations: source.operations } : {}) }), [source, linkedWritable]);
 
   // ---- 1. Header: buttons, a dropdown and an overflow-menu entry ----
   const getHeaderItems = useCallback<ExplorerHeaderItemProvider>(context => {
@@ -78,35 +102,47 @@ export default function ExplorerHostDemo() {
     ];
   }, [record, log.length]);
 
-  // ---- 2. Empty-space menu: placeholders for external documents ----
+  // ---- 2. Empty-space menu: placeholders for external documents, and links to external folders ----
   const getContextMenuItems = useCallback<ExplorerContextMenuProvider>(context => {
     if (context.target.kind !== "background" || context.target.parentId === null || context.readOnly) return [];
     const parent = context.target.parentId;
-    return (Object.keys(providers) as Provider[]).map(provider => {
+    // What is inside a link belongs to its source: placeholders and further links are not offered there.
+    const opened = context.getEntries().find(entry => entry.id === parent);
+    if (opened?.linked || opened?.linkId) return [];
+    const items = (Object.keys(providers) as Provider[]).map((provider): ExplorerContextMenuItem => {
       const { label, extension, Icon } = providers[provider];
       return {
         id: `add-${provider}`,
         label: `${label}を追加`,
         icon: <Icon />,
-        placement: "create" as const,
+        placement: "create",
         disabled: !context.features.createFile,
         async onSelect(captured, { signal }) {
-          const title = await new Promise<string | null>(resolve => {
-            setPick({ provider, container: captured.container, resolve });
-            signal.addEventListener("abort", () => resolve(null), { once: true });
-          });
-          setPick(null);
+          const title = await choose({ heading: `${label}を選択`, note: "親アプリが用意する画面です。選んだ文書を指す項目を、保存前の下書きへ追加します。",
+            choices: providers[provider].documents.map(document => ({ value: document, label: document })), container: captured.container }, signal);
           if (title === null) throw new DOMException("追加をキャンセルしました", "AbortError");
-          // Same names are refused, so the host picks a free one.
-          const taken = new Set(captured.getEntries().filter(entry => entry.parent === parent).map(entry => entry.name.toLowerCase()));
-          let name = `${title}${extension}`;
-          for (let index = 2; taken.has(name.toLowerCase()); index++) name = `${title} (${index})${extension}`;
-          return { change: { type: "action", action: { action: "createFile", parent, name,
+          return { change: { type: "action", action: { action: "createFile", parent, name: freeName(captured.getEntries(), parent, title, extension),
             attributes: { provider, documentId: `${provider}:${title}`, title } } } };
         },
       };
     });
-  }, []);
+    const link: ExplorerContextMenuItem = {
+      id: "link-sharepoint",
+      label: "SharePointのフォルダをリンク",
+      icon: <FolderSymlink />,
+      placement: "create",
+      disabled: !context.features.createFolder,
+      async onSelect(captured, { signal }) {
+        const library = await choose({ heading: "リンクするフォルダを選択", note: "親アプリが用意する画面です。選んだフォルダへのリンクを、保存前の下書きへ追加します。中身は一覧に取り込みません。",
+          choices: (Object.keys(linkedLibraries) as LinkedLibrary[]).map(key => ({ value: key, label: linkedLibraries[key] })), container: captured.container }, signal);
+        if (library === null) throw new DOMException("リンクをキャンセルしました", "AbortError");
+        // `linked: true` makes the new folder a link; `attributes` tells the host where it points.
+        return { change: { type: "action", action: { action: "create", parent, linked: true,
+          name: freeName(captured.getEntries(), parent, linkedLibraries[library as LinkedLibrary]), attributes: { provider: "sharepoint", library } } } };
+      },
+    };
+    return [...items, link];
+  }, [choose]);
 
   // ---- 3. Drops from this page's own elements ----
   const [externalDrop] = useState<ExplorerExternalDropOptions>(() => ({
@@ -123,6 +159,9 @@ export default function ExplorerHostDemo() {
 
   // The demo's "server": on save, documents that are still placeholders are fetched and stored as Office files.
   const save = useCallback<ExplorerSaveHandler>(async payload => {
+    // Only the links themselves are saved. Their contents are never part of the payload.
+    for (const entry of payload.changes.created) if (entry.linked) record(`保存: リンク「${entry.name}」を登録`);
+    for (const entry of payload.changes.deleted) if (entry.linked) record(`保存: リンク「${entry.name}」を解除（リンク先のファイルは残ります）`);
     const files = new Map<string, Blob>();
     const entries = payload.entries.map((entry): ExplorerEntry => {
       if (entry.kind === "folder" || !entry.source) return { ...entry, source: null };
@@ -148,21 +187,24 @@ export default function ExplorerHostDemo() {
     return entries;
   }, [record]);
   const readFile = useCallback(async (sourceId: string) => {
-    const body = saved.current.files.get(sourceId);
+    const body = source.read(sourceId) ?? saved.current.files.get(sourceId);
     if (!body) throw new Error("保存済みのファイルが見つかりません");
     return body;
-  }, []);
+  }, [source]);
   const onEvent = useCallback<ExplorerEventHandler>(event => {
     if (event.type === "context-menu" && event.status !== "start")
       record(`イベント: ${event.source === "header" ? "ヘッダー" : "右クリック"}「${event.label}」${event.status}`);
+    if (event.type === "folder-load" && event.linkId && event.status === "success") record(`リンク先から取得: ${event.path}`);
+    if (event.type === "linked-operation" && event.status !== "start")
+      record(`リンク先で${linkedOperationLabels[event.operation]}: ${linkedStatusLabels[event.status]}${event.message ? `（${event.message}）` : ""}`);
   }, [record]);
 
   return <div className="host-demo">
     <header className="host-demo-header"><span>LikeX Playground</span><h1>親アプリの機能を組み込む</h1>
-      <p>ヘッダーのボタン、空白を右クリックした時の作成メニュー、親アプリの要素からのドラッグを、利用側のコードで追加した例です。</p></header>
+      <p>ヘッダーのボタン、空白を右クリックした時の作成メニュー、親アプリの要素からのドラッグ、別の保存先へのリンクフォルダを、利用側のコードで追加した例です。</p></header>
     <div className="host-demo-workspace">
       <main className="host-demo-main"><Explorer ref={explorerRef} initialEntries={initial.entries} onSave={save} readFile={readFile}
-        getHeaderItems={getHeaderItems} getContextMenuItems={getContextMenuItems} externalDrop={externalDrop} onEvent={onEvent}
+        linkedFolders={linkedFolders} getHeaderItems={getHeaderItems} getContextMenuItems={getContextMenuItems} externalDrop={externalDrop} onEvent={onEvent}
         upload={{ allowedExtensions: [".txt", ".md", ".csv", ".xlsx", ".docx", ".pptx"] }}
         features={{ favorites: false }} view={{ defaultMode: "details" }} rootLabel="案件ファイル" colorMode="light"
         aria-label="親アプリの機能を組み込んだエクスプローラー" /></main>
@@ -176,6 +218,14 @@ export default function ExplorerHostDemo() {
           <li>一覧の空白を右クリックし、「スプレッドシートを追加」を選びます。</li>
           <li>「保存」を押すと、追加した項目の属性が親へ渡り、本体を取得した扱いになります。</li>
         </ol></section>
+        <section><h2>リンクフォルダ</h2>
+          <p>「{linkedLibraries.sales}」はSharePointのフォルダへのリンクです（デモの保存先はメモリ上）。開いたときに中身を親アプリから取得します。中身は一覧にも保存データにも入りません。</p>
+          <label className="host-demo-toggle"><input type="checkbox" checked={linkedWritable} onChange={event => setLinkedWritable(event.target.checked)} />
+            <span>リンク先の変更を親アプリが引き受ける</span></label>
+          <p>{linkedWritable
+            ? "アップロード・フォルダ作成・名前変更・移動・削除を、親アプリがその場で実行します。引き受けていないコピーとファイルの新規作成は無効のままです。"
+            : "オフの間、リンクの中は表示・プレビュー・ダウンロードだけです。"}</p>
+          <p>一覧の空白を右クリックし、「SharePointのフォルダをリンク」を選ぶとリンクを追加できます。リンクの削除は解除だけを行います。</p></section>
         <section><h2>親アプリが受け取った内容</h2>{log.length
           ? <ol className="host-demo-log">{log.map((line, index) => <li key={`${log.length - index}-${line}`}>{line}</li>)}</ol>
           : <p className="host-demo-empty">まだありません。</p>}</section>
@@ -183,9 +233,9 @@ export default function ExplorerHostDemo() {
     </div>
     {pick && createPortal(<div className="host-demo-backdrop" onClick={() => pick.resolve(null)}>
       <div className="host-demo-dialog" role="dialog" aria-modal="true" aria-labelledby="host-demo-pick-title" onClick={event => event.stopPropagation()}>
-        <h2 id="host-demo-pick-title">{providers[pick.provider].label}を選択</h2>
-        <p>親アプリが用意する画面です。選んだ文書を指す項目を、保存前の下書きへ追加します。</p>
-        <ul>{providers[pick.provider].documents.map(title => <li key={title}><button type="button" onClick={() => pick.resolve(title)}>{title}</button></li>)}</ul>
+        <h2 id="host-demo-pick-title">{pick.heading}</h2>
+        <p>{pick.note}</p>
+        <ul>{pick.choices.map(choice => <li key={choice.value}><button type="button" onClick={() => pick.resolve(choice.value)}>{choice.label}</button></li>)}</ul>
         <button type="button" className="host-demo-cancel" onClick={() => pick.resolve(null)}>キャンセル</button>
       </div></div>, pick.container?.ownerDocument.body ?? document.body)}
   </div>;

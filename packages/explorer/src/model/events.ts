@@ -6,6 +6,7 @@ import type { ExplorerUploadRejection } from "./upload";
 import type { ExplorerDownloadProgress } from "./download";
 import type { ExplorerEditModeEvent } from "./edit-session";
 import type { ExplorerFolderLoadEvent } from "./folder-loading";
+import type { ExplorerLinkedOperationEvent } from "./linked-folders";
 import { notifyHost, type EventHandler, type ContextMenuExecutionEvent } from "../core";
 
 export type ExplorerLocationInfo =
@@ -47,6 +48,7 @@ export type ExplorerUploadSkippedEvent = Readonly<{
 export type ExplorerDraftEvent =
   | ExplorerEditModeEvent
   | ExplorerFolderLoadEvent
+  | ExplorerLinkedOperationEvent
   | ExplorerUploadRejectedEvent
   | ExplorerUploadSkippedEvent
   | Readonly<{ type: "search-hydrate"; addedCount: number }>

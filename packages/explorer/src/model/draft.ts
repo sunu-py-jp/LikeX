@@ -29,6 +29,11 @@ export type ExplorerEntry = {
     | null;
   /** Host-owned JSON-compatible data. Kept through local edits and returned on save; never interpreted here. */
   attributes?: ExplorerEntryAttributes;
+  /**
+   * A folder whose contents live elsewhere and are shown on demand. The listing holds the link
+   * itself and never what is inside it. Only `true` is stored; `false` is the same as omitting it.
+   */
+  linked?: boolean;
 };
 
 export type ExplorerSnapshot = { entries: ExplorerEntry[] };
@@ -49,13 +54,24 @@ export type ExplorerAction = {
   parent?: string;
   /** Attributes of the entry made by create or createFile. Any other action rejects them. */
   attributes?: ExplorerEntryAttributes;
+  /** Makes the folder created by `create` a linked folder. Any other action rejects it. */
+  linked?: boolean;
 };
+
+/** Stored only as `true`, so that entries without a link keep their shape. */
+function normalizeLinked(value: unknown): true | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value !== true) throw new Error("リンクの指定が正しくありません");
+  return true;
+}
 
 function cloneEntry(entry: ExplorerEntry): ExplorerEntry {
   const cloned: ExplorerEntry = { ...entry, extension: entryExtension(entry), source: entry.source ? { ...entry.source } : null };
   // An explicit undefined is an omitted field: entries without attributes keep their shape.
   if (entry.attributes === undefined) delete cloned.attributes;
   else cloned.attributes = normalizeEntryAttributes(entry.attributes);
+  if (normalizeLinked(entry.linked)) cloned.linked = true;
+  else delete cloned.linked;
   return cloned;
 }
 
@@ -131,6 +147,7 @@ export function createSnapshot(
     }
     if (entry.kind !== "file" && entry.kind !== "folder")
       throw new Error("項目の種類が正しくありません");
+    if (entry.linked && entry.kind !== "folder") throw new Error("リンクにできるのはフォルダだけです");
     byId.set(entry.id, entry);
     const names = siblingNames.get(entry.parent) ?? new Set<string>();
     const key = nameKey(entry.name);
@@ -140,9 +157,11 @@ export function createSnapshot(
     siblingNames.set(entry.parent, names);
   }
   for (const entry of cloned) {
-    if (entry.parent !== "root" && byId.get(entry.parent)?.kind !== "folder") {
-      throw new Error("親フォルダが見つかりません");
-    }
+    if (entry.parent === "root") continue;
+    const parent = byId.get(entry.parent);
+    if (parent?.kind !== "folder") throw new Error("親フォルダが見つかりません");
+    // What a link shows is loaded from its own source; it is never part of the listing.
+    if (parent.linked) throw new Error("リンクされたフォルダの中の項目は、一覧に含められません");
   }
   const checked = new Set<string>();
   for (const entry of cloned) {
@@ -170,7 +189,7 @@ export function isSameFolderMove(
 }
 
 function newFolder(parent: string, name: string, now: string, id: string = crypto.randomUUID(),
-  attributes?: ExplorerEntryAttributes): ExplorerEntry {
+  attributes?: ExplorerEntryAttributes, linked?: true): ExplorerEntry {
   return {
     id,
     parent,
@@ -184,6 +203,7 @@ function newFolder(parent: string, name: string, now: string, id: string = crypt
     favorite: 0,
     source: null,
     ...(attributes ? { attributes } : {}),
+    ...(linked ? { linked } : {}),
   };
 }
 
@@ -202,6 +222,8 @@ export function applyAction(
   const attributes = normalizeEntryAttributes(action.attributes);
   if (attributes && action.action !== "create" && action.action !== "createFile")
     throw new Error("項目の属性は、作成する項目にだけ指定できます");
+  const linked = normalizeLinked(action.linked);
+  if (linked && action.action !== "create") throw new Error("リンクの指定は、フォルダの作成にだけ使えます");
   const roots = selectionRoots(source.entries, ids);
   const now = new Date().toISOString();
   const parent = action.parent ?? "root";
@@ -230,7 +252,7 @@ export function applyAction(
       assertDestination(source.entries, parent);
       const name = normalizeEntryName(action.name);
       if (namesAt(parent).has(nameKey(name))) throw new Error("同じ名前の項目がすでにあります");
-      insert(newFolder(parent, name, now, undefined, attributes));
+      insert(newFolder(parent, name, now, undefined, attributes, linked));
       break;
     }
     case "createFile": {
@@ -271,6 +293,8 @@ export function applyAction(
       const copiedTrees = action.action === "copy"
         ? roots.map(root => subtreeEntries(source.entries, root.id)) : undefined;
       if (copiedTrees) {
+        // A copy would be a second link to the same place, loaded and identified separately.
+        if (copiedTrees.some(tree => tree.some(entry => entry.linked))) throw new Error("リンクされたフォルダはコピーできません");
         const options = resolveUploadOptions(upload);
         const addedCount = copiedTrees.reduce((count, tree) => count + countFiles(tree), 0);
         const rejection = totalFileCountRejection(countFiles(source.entries), addedCount, options.maxTotalFiles);
@@ -346,15 +370,19 @@ function* normalizeUploadInputs(files: readonly File[]): Generator<import("./upl
   const prepared: UploadInput[] = [];
   yield { phase: "checking", completed: 0, total: files.length };
   for (const [fileIndex, file] of files.entries()) {
-    if (!file || typeof file.name !== "string" || !Number.isSafeInteger(file.size) || file.size < 0 ||
-      typeof file.arrayBuffer !== "function" ||
-      (file.webkitRelativePath !== undefined && typeof file.webkitRelativePath !== "string"))
-      throw new Error("ファイルを選択してください");
-    const parts = (file.webkitRelativePath || file.name).split("/").map(normalizeEntryName);
-    prepared.push({ file, fileIndex, parts, name: parts[parts.length - 1], relativePath: parts.join("/"), updatedAt: uploadedFileDate(file.lastModified) });
+    prepared.push(normalizeUploadInput(file, fileIndex));
     yield { phase: "checking", completed: fileIndex + 1, total: files.length };
   }
   return prepared;
+}
+/** @internal A chosen file as an upload names it: its relative path, split into checked names. */
+export function normalizeUploadInput(file: File, fileIndex: number): UploadInput {
+  if (!file || typeof file.name !== "string" || !Number.isSafeInteger(file.size) || file.size < 0 ||
+    typeof file.arrayBuffer !== "function" ||
+    (file.webkitRelativePath !== undefined && typeof file.webkitRelativePath !== "string"))
+    throw new Error("ファイルを選択してください");
+  const parts = (file.webkitRelativePath || file.name).split("/").map(normalizeEntryName);
+  return { file, fileIndex, parts, name: parts[parts.length - 1], relativePath: parts.join("/"), updatedAt: uploadedFileDate(file.lastModified) };
 }
 type UploadSessionState = {
   parent: string;
@@ -658,6 +686,7 @@ function equalEntry(left: ExplorerEntry, right: ExplorerEntry): boolean {
     left.size === right.size &&
     left.mime === right.mime &&
     left.favorite === right.favorite &&
+    !!left.linked === !!right.linked &&
     sameSource &&
     equalEntryAttributes(left.attributes, right.attributes)
   );

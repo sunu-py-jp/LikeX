@@ -57,11 +57,12 @@ export function selectionRoots<T extends Pick<Entry, "id" | "parent">>(
 }
 
 export function validateDestination<
-  T extends Pick<Entry, "id" | "parent" | "kind">,
+  T extends Pick<Entry, "id" | "parent" | "kind"> & { linked?: boolean },
 >(entries: readonly T[], roots: readonly T[], destination: string) {
   const { byId } = getEntryIndex(entries);
   if (destination !== "root" && byId.get(destination)?.kind !== "folder")
     throw new Error("移動先のフォルダが見つかりません");
+  if (destination !== "root" && byId.get(destination)?.linked) throw new Error("リンクされたフォルダの中には追加できません");
   const rootIds = new Set(roots.map(entry => entry.id));
   const seen = new Set<string>();
   let current = destination;

@@ -8,7 +8,8 @@ import type { ExplorerFileReader } from "../model/file-content";
 import { readEntryFile } from "../model/file-content";
 import { createFolderArchive } from "../model/archive";
 import { describeEntry } from "../model/item-info";
-import { getEntryIndex, subtreeEntries } from "../model/entry-index";
+import { getContainingLinkId, getEntryIndex, subtreeEntries } from "../model/entry-index";
+import { EXPLORER_LINKED_DOWNLOAD_REFUSAL } from "../model/linked-folders";
 import { cloneDownloadRequest, createDownloadItems, type ExplorerDownloadHandler, type ExplorerDownloadProgress, type ExplorerDownloadResult } from "../model/download";
 import type { DownloadManager } from "./download-manager";
 import type { ExplorerNotification } from "./view-state";
@@ -24,6 +25,8 @@ const progressLabels: Record<ExplorerDownloadProgress["phase"], string> = {
 type Options = {
   entries: readonly ExplorerEntry[];
   getEntries?: () => readonly ExplorerEntry[];
+  /** The listing without what its linked folders show. A folder is described and packed from it. */
+  getListingEntries?: () => readonly ExplorerEntry[];
   assertPermissions?: (checks: readonly ExplorerEntryPermissionCheck[]) => void;
   enabled: boolean;
   readFile?: ExplorerFileReader;
@@ -60,8 +63,12 @@ export function useExplorerDownload(options: Options) {
     const start = current.current;
     if (!mounted.current || !start.enabled || start.ownerDocument?.defaultView?.closed) return false;
     const entries = start.getEntries?.() ?? start.entries;
-    const target = getEntryIndex(entries).byId.get(entry.id);
+    const shown = getEntryIndex(entries);
+    const target = shown.byId.get(entry.id);
     if (!target) return false;
+    // What a link shows is downloaded one file at a time; anything else comes from the listing.
+    const linked = getContainingLinkId(shown, target.parent) !== undefined;
+    const listing = linked ? [] : start.getListingEntries?.() ?? entries;
     const assertAllowed = () => current.current.assertPermissions?.(checksForExplorerEntries([target.id], "download"));
     try { assertAllowed(); }
     catch (error) {
@@ -125,14 +132,15 @@ export function useExplorerDownload(options: Options) {
       // Invoke synchronously with the user gesture. Waiting for server jobs is
       // entirely inside the host promise; no fixed timeout is imposed here.
       const run = async (): Promise<ExplorerDownloadResult> => {
+        if (linked && target.kind !== "file") throw new Error(EXPLORER_LINKED_DOWNLOAD_REFUSAL);
         if (start.onDownloadRequest) {
           return start.onDownloadRequest(cloneDownloadRequest(request), {
             requestId: lease.requestId, windowId, ownerDocument: start.ownerDocument, signal: lease.signal,
-            items: createDownloadItems(entries, target.id), reportProgress,
+            items: linked ? [{ ...cloneDownloadRequest(request), archivePath: request.name }] : createDownloadItems(listing, target.id), reportProgress,
           });
         }
         const contentEntries = new Map<string, string[]>();
-        for (const item of subtreeEntries(entries, target.id)) if (item.source?.kind === "existing") {
+        for (const item of linked ? [target] : subtreeEntries(listing, target.id)) if (item.source?.kind === "existing") {
           const ids = contentEntries.get(item.source.id) ?? [];
           ids.push(item.id);
           contentEntries.set(item.source.id, ids);
@@ -145,7 +153,7 @@ export function useExplorerDownload(options: Options) {
           return content;
         });
         const blob = target.kind === "folder"
-          ? await createFolderArchive(entries, target.id, reader, lease.signal)
+          ? await createFolderArchive(listing, target.id, reader, lease.signal)
           : await readEntryFile(target, reader);
         if (!active()) return { status: "cancelled" };
         assertAllowed();

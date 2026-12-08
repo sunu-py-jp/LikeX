@@ -33,6 +33,15 @@ export { mergeExplorerFolderEntries } from "./model/folder-loading";
 export { mergeExplorerSearchEntries } from "./model/search-entries";
 export type { ExplorerFolderLoadRequest, ExplorerFolderLoadContext, ExplorerFolderLoadHandler, ExplorerFolderLoadingOptions,
   ExplorerFolderLoadOptions, ExplorerFolderLoadState, ExplorerFolderLoadEvent } from "./model/folder-loading";
+export {
+  mergeExplorerLinkedEntries, prepareExplorerLinkedEntries, replaceExplorerLinkedEntries, composeExplorerLinkedPermissions,
+  classifyExplorerLinkedAction, classifyExplorerLinkedUpload, describeExplorerLinkedCommand, prepareExplorerLinkedUpload,
+} from "./model/linked-folders";
+export type {
+  ExplorerLinkedFolderLoadRequest, ExplorerLinkedFolderContext, ExplorerLinkedFolderLoadHandler, ExplorerLinkedFoldersOptions,
+  ExplorerLinkedOperation, ExplorerLinkedOperations, ExplorerLinkedOperationRequests, ExplorerLinkedUploadFile, ExplorerLinkedOperationEvent,
+  ExplorerLinkedCommand, ExplorerLinkedCommandTarget, ExplorerLinkedRequest,
+} from "./model/linked-folders";
 export { assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, checksForExplorerChanges, ExplorerOperationDeniedError } from "./model/entry-permissions";
 export type {
   ExplorerEntryOperation, ExplorerEntryPermission, ExplorerEntryPermissions, ExplorerEntryPermissionTarget,
@@ -123,7 +132,7 @@ export type {
 } from "./model/draft";
 export type { ExplorerAttributeValue, ExplorerEntryAttributes } from "./model/attributes";
 export { useExplorerDraft } from "./state/use-explorer-draft";
-export type { ExplorerSaveHandler, ExplorerRefreshHandler, ExplorerDraftOptions, SaveHandler, RefreshHandler } from "./state/use-explorer-draft";
+export type { ExplorerSaveHandler, ExplorerRefreshHandler, ExplorerDraftOptions, ExplorerLinkedExecution, SaveHandler, RefreshHandler } from "./state/use-explorer-draft";
 export type { ExplorerFileReader, FileReader } from "./model/file-content";
 export type {
   ExplorerEditMode,

@@ -9,6 +9,8 @@ import {
   resolveExplorerSearchHits, resolveExplorerSearchIds,
   mergeExplorerFolderEntries, mergeExplorerSearchEntries,
   inspectExplorerUploadFile, EXPLORER_DEFAULT_PDF_INSPECTION_LIMITS,
+  prepareExplorerLinkedEntries, replaceExplorerLinkedEntries, mergeExplorerLinkedEntries, composeExplorerLinkedPermissions,
+  classifyExplorerLinkedAction, classifyExplorerLinkedUpload, describeExplorerLinkedCommand, prepareExplorerLinkedUpload,
 } from '__MODEL_IMPORT__';
 
 const require = createRequire(import.meta.url);
@@ -141,6 +143,33 @@ const linkedSheet = applyAction(baseline, { action: 'createFile', name: '売上.
 assert.deepEqual(getSavePayload(baseline, linkedSheet).changes.created.map(entry => [entry.name, entry.size, entry.attributes]),
   [['売上.xlsx', 0, { provider: 'google-sheets', documentId: 'sheet-1' }]]);
 assert.throws(() => applyAction(baseline, { action: 'createFile', name: 'Bad.txt', attributes: ['not', 'an', 'object'] }), /属性/);
+// A linked folder is one entry of the listing. What is inside it comes from the host and never enters the snapshot.
+const withLink = applyAction(baseline, { action: 'create', name: '営業資料', linked: true, attributes: { provider: 'sharepoint', siteId: 'sales' } });
+const link = withLink.entries[0];
+assert.deepEqual(getSavePayload(baseline, withLink).changes.created.map(entry => [entry.name, entry.linked, entry.attributes]),
+  [['営業資料', true, { provider: 'sharepoint', siteId: 'sales' }]]);
+assert.throws(() => applyAction(withLink, { action: 'createFile', name: 'Inside.txt', parent: link.id }), /リンク/);
+assert.throws(() => applyAction(withLink, { action: 'copy', ids: [link.id], parent: 'root' }), /リンク/);
+assert.throws(() => applyAction(baseline, { action: 'createFile', name: 'a.txt', linked: true }), /リンク/);
+const remoteFile = { id: 'remote-1', parent: link.id, name: '提案書.txt', kind: 'file', size: 3, mime: 'text/plain',
+  createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', favorite: 1, source: { kind: 'existing', id: 'remote-1' } };
+const linkedChildren = prepareExplorerLinkedEntries(withLink.entries, link.id, [remoteFile]);
+assert.equal(linkedChildren[0].favorite, 0);
+assert.throws(() => prepareExplorerLinkedEntries(withLink.entries, link.id, [{ ...remoteFile, id: link.id }]), /重複/);
+const shown = mergeExplorerLinkedEntries(withLink.entries, replaceExplorerLinkedEntries([], link.id, linkedChildren).entries);
+assert.equal(describeEntries(shown).find(entry => entry.id === 'remote-1').linkId, link.id);
+assert.deepEqual(withLink.entries.map(entry => entry.id), [link.id]);
+const renameInside = classifyExplorerLinkedAction(shown, { action: 'rename', ids: ['remote-1'], name: '提案書2.txt' });
+assert.equal(renameInside.kind, 'linked');
+assert.equal(classifyExplorerLinkedAction(shown, { action: 'rename', ids: [link.id], name: '営業' }).kind, 'listing');
+const described = describeExplorerLinkedCommand(shown, renameInside);
+assert.deepEqual([described.request.link.id, described.request.entry.id, described.request.name, described.folderIds], [link.id, 'remote-1', '提案書2.txt', [link.id]]);
+assert.equal(classifyExplorerLinkedUpload(shown, link.id).operation, 'upload');
+assert.deepEqual(prepareExplorerLinkedUpload([new File(['x'], 'memo.txt')], { allowedExtensions: ['.txt'] }).files.map(file => file.relativePath), ['memo.txt']);
+const linkedPermissions = composeExplorerLinkedPermissions(undefined, { rename() {} });
+// Inside a link, only what the host takes on is allowed.
+assert.deepEqual(Object.keys(findExplorerEntryPermissionDenials(shown,
+  [{ id: 'remote-1', operation: 'rename' }, { id: 'remote-1', operation: 'delete' }], linkedPermissions)), ['delete']);
 assert.equal(typeof document, 'undefined');
 console.log(JSON.stringify({ model: 'explorer', entries: result.snapshot.entries.length, overwrite: result.result.overwrittenCount,
-  contentValidation: { videoDuration: EXPLORER_DEFAULT_MAX_VIDEO_DURATION_SECONDS, pdfPages: 2, configurablePdfInspection: true }, entryPermissions: true, reactFree: true }));
+  contentValidation: { videoDuration: EXPLORER_DEFAULT_MAX_VIDEO_DURATION_SECONDS, pdfPages: 2, configurablePdfInspection: true }, entryPermissions: true, linkedFolders: true, reactFree: true }));

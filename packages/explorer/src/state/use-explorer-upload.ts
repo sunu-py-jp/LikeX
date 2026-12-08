@@ -13,7 +13,8 @@ import {
 } from "../model/upload";
 import type { ExplorerEntry } from "../model/draft";
 import type { ExplorerEditIntent } from "../model/edit-session";
-import type { useExplorerDraft } from "./use-explorer-draft";
+import type { ExplorerLinkedExecution, useExplorerDraft } from "./use-explorer-draft";
+import { classifyExplorerLinkedUpload, type ExplorerLinkedCommand } from "../model/linked-folders";
 import { describeUploadRejections } from "../model/upload-notification";
 import type { ExplorerNotification } from "../model/notifications";
 import { describeImportProgress } from "./import-progress";
@@ -30,6 +31,8 @@ type UploadOptions = {
   notify: (kind: "success" | "error" | "info", message: string, options?: Pick<ExplorerNotification, "description" | "details" | "hint" | "persistent">) => unknown;
   showProgress: (notification: ExplorerNotification, cancel: () => boolean) => () => void;
   beginPreview: (parent: string) => ExplorerImportPreviewWriter;
+  /** Hand files for a folder of a link to the host. Throws a refusal; null when there is nothing to do. */
+  startLinked: (command: ExplorerLinkedCommand, execution: ExplorerLinkedExecution) => Promise<boolean> | null;
 };
 type Batch = {
   files: File[];
@@ -146,6 +149,9 @@ export function useExplorerUpload(options: UploadOptions) {
     }
     batch.reject?.(error);
     release(batch);
+    reportFailure(error);
+  }
+  function reportFailure(error: unknown) {
     if (error instanceof ExplorerUploadValidationError) {
       current.current.notify("error", `${error.rejections.length}ファイルが条件に合わないため、追加を中止しました`, {
         ...describeUploadRejections(error.rejections), persistent: true,
@@ -274,6 +280,22 @@ export function useExplorerUpload(options: UploadOptions) {
       !(directory ? latest.uploadFolders : latest.uploadFiles)) { preview?.clear(); execution?.complete(false); return false; }
     const requiresFiles = !directory || (files.some(file => !!file.webkitRelativePath) && files.some(file => !file.webkitRelativePath));
     if (requiresFiles && !latest.uploadFiles) { preview?.clear(); execution?.complete(false); return false; }
+    // What a link shows is not staged here: its host receives the files at once.
+    let target: ReturnType<typeof classifyExplorerLinkedUpload> | undefined;
+    try {
+      target = classifyExplorerLinkedUpload(latest.draft.getEntries(), parent);
+      if (target.kind === "linked") {
+        preview?.clear();
+        const started = latest.startLinked(target, { files, owner: execution?.owner, signal: execution?.signal });
+        if (!started) { execution?.complete(false); return false; }
+        return started.then(done => { execution?.complete(done); return done; });
+      }
+    } catch (error) {
+      preview?.clear();
+      execution?.reject(error);
+      reportFailure(error);
+      return false;
+    }
     const controller = new AbortController();
     const batch: Batch = {
       files: [...files], parent, directory, requiresFiles, controller,

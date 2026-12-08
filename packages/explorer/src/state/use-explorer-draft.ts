@@ -24,7 +24,7 @@ import { formatExplorerPath } from "../model/path";
 import { getPendingUploadEntryIds } from "../model/pending-uploads";
 import { assertExplorerEntryPermissions, checksForExplorerAction, checksForExplorerChanges, type ExplorerEntryPermissionCheck, type ExplorerEntryPermissionsResolver } from "../model/entry-permissions";
 import type { ExplorerOptions } from "../model/config";
-import { cloneUploadRejections, ExplorerUploadInspectionRequiredError, ExplorerUploadValidationError, formatUploadRejections, requiresUploadContentInspection, resolveUploadOptions, type ExplorerUploadDecision, type ExplorerUploadSession, createExplorerUploadSession, type ExplorerUploadOptions, type ExplorerUploadResult, type ResolvedExplorerUploadOptions } from "../model/upload";
+import { cloneUploadRejections, type ExplorerUploadRejection, ExplorerUploadInspectionRequiredError, ExplorerUploadValidationError, formatUploadRejections, requiresUploadContentInspection, resolveUploadOptions, type ExplorerUploadDecision, type ExplorerUploadSession, createExplorerUploadSession, type ExplorerUploadOptions, type ExplorerUploadResult, type ResolvedExplorerUploadOptions } from "../model/upload";
 import { cloneEditRequest, createEditRequest, type ExplorerEditHandler, type ExplorerEditIntent, type ExplorerEditModeEvent, type ExplorerEditRequest, type ExplorerEditResult, type ExplorerEditState } from "../model/edit-session";
 import type { SaveHandler as CoreSaveHandler, RefreshHandler as CoreRefreshHandler } from "../core";
 import { prepareImport } from "./import-progress";
@@ -32,6 +32,11 @@ import type { ExplorerImportProgress } from "../model/upload";
 import type { ExplorerFolderLoadHandler, ExplorerFolderLoadingOptions } from "../model/folder-loading";
 import { useExplorerFolderLoading } from "./use-explorer-folder-loading";
 import { mergeExplorerSearchEntries } from "../model/search-entries";
+import { getEntryIndex } from "../model/entry-index";
+import { classifyExplorerLinkedAction, classifyExplorerLinkedUpload, composeExplorerLinkedPermissions, describeExplorerLinkedCommand,
+  mergeExplorerLinkedEntries, prepareExplorerLinkedUpload, EXPLORER_LINKED_REFUSAL, type ExplorerLinkedCommandTarget,
+  type ExplorerLinkedFolderContext, type ExplorerLinkedFoldersOptions, type ExplorerLinkedOperationEvent,
+  type ExplorerLinkedUploadFile } from "../model/linked-folders";
 
 export type ExplorerSaveHandler = CoreSaveHandler<ExplorerSavePayload, readonly ExplorerEntry[]>;
 
@@ -58,6 +63,8 @@ export type ExplorerDraftOptions = Pick<ExplorerOptions, "readOnly"> & {
   onEditRequest?: ExplorerEditHandler;
   /** Resolve the latest host-owned entry permissions synchronously for every operation. */
   getEntryPermissions?: ExplorerEntryPermissionsResolver;
+  /** List what linked folders show, and optionally carry out changes inside them. Never part of the draft or of a save. */
+  linkedFolders?: ExplorerLinkedFoldersOptions;
   onDirtyChange?: (dirty: boolean) => void;
   /** Observe completed operations without participating in persistence. */
   onEvent?: ExplorerEventHandler;
@@ -86,6 +93,9 @@ type EditSession = {
 type EditFinishReason = Exclude<ExplorerEditModeEvent["reason"], "request" | "granted">;
 type PreparedUpload = ReturnType<typeof prepareFilesWithProgress> extends Generator<ExplorerImportProgress, infer T> ? T : never;
 type StagedUpload = { source: ExplorerSnapshot; options: ResolvedExplorerUploadOptions; candidate: PreparedUpload };
+/** How a command on a link's contents is run: the files of an upload, the menu that owns a lock, and a way to cancel. */
+export type ExplorerLinkedExecution = Readonly<{ files?: readonly File[]; owner?: symbol; signal?: AbortSignal }>;
+const LINKED_BUSY = "リンクされたフォルダでの処理が完了するまでお待ちください";
 
 export function useExplorerDraft({
   initialEntries,
@@ -95,13 +105,18 @@ export function useExplorerDraft({
   folderLoading: folderLoadingOptions,
   onEditRequest,
   getEntryPermissions,
+  linkedFolders,
   onDirtyChange,
   onEvent,
   upload,
   readOnly: requestedReadOnly,
 }: ExplorerDraftOptions) {
   const readOnly = requestedReadOnly === true || onSave === undefined;
-  const currentPolicy = useRef({ readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions });
+  const linkedLoad = linkedFolders?.load, linkedOperations = linkedFolders?.operations;
+  // The host's answers and the rules of links, asked together wherever an operation is checked.
+  const entryPermissions = useMemo(() => composeExplorerLinkedPermissions(getEntryPermissions, linkedOperations),
+    [getEntryPermissions, linkedOperations]);
+  const currentPolicy = useRef({ readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions, entryPermissions, linkedOperations });
   const uploadOptions = useMemo(() => resolveUploadOptions(upload), [upload]);
   const currentUploadOptions = useRef(uploadOptions);
   const [state, setState] = useState<DraftState>(() => {
@@ -117,7 +132,11 @@ export function useExplorerDraft({
   // save gate only: browsing and the import's own commit must remain available.
   const pendingImports = useRef(new Set<AbortController>());
   const [importing, setImporting] = useState(false);
-  const isImporting = useCallback(() => pendingImports.current.size > 0, []);
+  // The one change the host is carrying out inside a link. It holds a save back as an import
+  // does, but belongs to the link's source: discarding or refreshing the listing leaves it running.
+  const linkedOperation = useRef<AbortController | null>(null);
+  const [linkedRunning, setLinkedRunning] = useState(false);
+  const isImporting = useCallback(() => pendingImports.current.size > 0 || linkedOperation.current !== null, []);
   const registerImport = useCallback((controller: AbortController) => {
     if (!mounted.current || controller.signal.aborted) return () => {};
     pendingImports.current.add(controller);
@@ -172,8 +191,8 @@ export function useExplorerDraft({
   useInsertionEffect(() => {
     observer.current = onEvent;
     currentUploadOptions.current = uploadOptions;
-    currentPolicy.current = { readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions };
-  }, [onEvent, uploadOptions, readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions]);
+    currentPolicy.current = { readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions, entryPermissions, linkedOperations };
+  }, [onEvent, uploadOptions, readOnly, onSave, onRefresh, onEditRequest, getEntryPermissions, entryPermissions, linkedOperations]);
 
   const publishEdit = useCallback((next: ExplorerEditState) => {
     currentEditState.current = next;
@@ -205,6 +224,8 @@ export function useExplorerDraft({
 
   const commit = useCallback((next: DraftState, options?: {
     hydration?: boolean; searchHydration?: boolean; advanceSearchRevision?: boolean; loadedFolderIds?: readonly string[];
+    /** Start over with what links have loaded, as an explicit refresh does. */
+    dropLinked?: boolean;
   }) => {
     if (!mounted.current) return;
     const previous = current.current;
@@ -215,7 +236,7 @@ export function useExplorerDraft({
     const published = { ...next, searchDataRevision: previous.searchDataRevision + (options?.searchHydration ? 0 : 1) };
     current.current = published;
     if (previous.baseline !== next.baseline && !options?.hydration)
-      folderLoadingRef.current?.replaceBaseline(next.baseline.entries, options?.loadedFolderIds);
+      folderLoadingRef.current?.replaceBaseline(next.baseline.entries, options?.loadedFolderIds, options?.dropLinked);
     setState(published);
   }, []);
 
@@ -226,13 +247,15 @@ export function useExplorerDraft({
     // then reuse this hook state. Restore the released ref state in that setup.
     publishEdit(currentEditState.current);
     setEditRevision(currentEditRevision.current);
-    setImporting(isImporting());
+    setImporting(pendingImports.current.size > 0);
+    setLinkedRunning(linkedOperation.current !== null);
     setState(current.current);
     setContextMenuBusy(menuOperation.current !== null);
     setMutationBlocked(menuOperation.current?.blocking ?? false);
     return () => {
       mounted.current = false;
       cancelImports();
+      linkedOperation.current?.abort();
       persistenceRequest.current = null;
       // React can reuse hook state after cleaning up its effects. A response
       // from the old lifetime must not retain a lock or overwrite newer edits.
@@ -240,13 +263,13 @@ export function useExplorerDraft({
         current.current = { ...current.current, saving: false, refreshing: false };
       finishEdit("unmounted");
     };
-  }, [finishEdit, publishEdit, cancelImports, isImporting]);
+  }, [finishEdit, publishEdit, cancelImports]);
   useLayoutEffect(() => {
-    if (readOnly) { cancelImports(); finishEdit("read-only"); }
+    if (readOnly) { cancelImports(); linkedOperation.current?.abort(); finishEdit("read-only"); }
   }, [readOnly, finishEdit, cancelImports]);
 
   const folderLoading = useExplorerFolderLoading({
-    handler: onLoadFolder, options: folderLoadingOptions,
+    handler: onLoadFolder, linkedHandler: linkedLoad, options: folderLoadingOptions,
     getSnapshots: () => current.current,
     hydrate: snapshots => commit({ ...current.current, ...snapshots }, { hydration: true, advanceSearchRevision: true }),
     canLoad: () => mounted.current && !current.current.saving && !current.current.refreshing && !endingEdit.current,
@@ -289,7 +312,19 @@ export function useExplorerDraft({
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  const getEntries = useCallback(() => current.current.draft.entries, []);
+  /** What is displayed: the draft's listing, followed by what its links have loaded. */
+  const getEntries = useCallback(() => folderLoadingRef.current?.getEntries() ?? current.current.draft.entries, []);
+  /** The draft's own entries: what a save sends, without what links show. */
+  const getListingEntries = useCallback(() => current.current.draft.entries, []);
+  // Without a host resolver and without links nothing is described or asked, which keeps large listings cheap.
+  const resolverFor = useCallback((entries: readonly ExplorerEntry[], policy: typeof currentPolicy.current) =>
+    policy.getEntryPermissions || getEntryIndex(entries).hasLinks ? policy.entryPermissions : undefined, []);
+  /** The draft holds links, never what they show: such a command is the host's to carry out. */
+  const refuseLinked = useCallback((target: ExplorerAction | string) => {
+    const entries = getEntries();
+    if ((typeof target === "string" ? classifyExplorerLinkedUpload(entries, target) : classifyExplorerLinkedAction(entries, target)).kind === "linked")
+      throw new Error(EXPLORER_LINKED_REFUSAL);
+  }, [getEntries]);
   const getSearchDataRevision = useCallback(() => current.current.searchDataRevision, []);
   const hydrateSearchEntries = useCallback((entries: readonly ExplorerEntry[], expectedRevision: number): {
     entries: readonly ExplorerEntry[]; addedCount: number;
@@ -312,13 +347,13 @@ export function useExplorerDraft({
   }, [commit, emit]);
   const assertEntryPermissions = useCallback((checks: readonly ExplorerEntryPermissionCheck[]) => {
     for (let attempt = 0; attempt < 8; attempt++) {
-      const source = current.current.draft;
+      const entries = getEntries();
       const policy = currentPolicy.current;
-      assertExplorerEntryPermissions(source.entries, checks, policy.getEntryPermissions);
-      if (source === current.current.draft && policy === currentPolicy.current) return;
+      assertExplorerEntryPermissions(entries, checks, resolverFor(entries, policy));
+      if (entries === getEntries() && policy === currentPolicy.current) return;
     }
     throw new Error("項目の状態が変更されたため、もう一度操作してください");
-  }, []);
+  }, [getEntries, resolverFor]);
   const getDirty = useCallback(() => hasChanges(current.current.baseline, current.current.draft), []);
   const isBusy = useCallback((owner?: symbol, allowEditRequest = false) => !mounted.current || current.current.saving || current.current.refreshing ||
     (!allowEditRequest && session.current?.phase === "requesting") || !canMutate(owner), [canMutate]);
@@ -435,6 +470,7 @@ export function useExplorerDraft({
   const prepareAction = useCallback((action: ExplorerAction, owner?: symbol): null | (() => boolean) => {
     if (!checkWritable(owner)) return null;
     const command = { ...action, ...(action.ids ? { ids: [...action.ids] } : {}) };
+    refuseLinked(command);
     let source = current.current.draft;
     let options = currentUploadOptions.current;
     folderLoadingRef.current?.assertLoadedForChecks(checksForExplorerAction(source.entries, command));
@@ -460,7 +496,7 @@ export function useExplorerDraft({
           ...checksForExplorerChanges(source.entries, candidate.entries),
         ];
         folderLoadingRef.current?.assertLoadedForChecks(checks);
-        assertExplorerEntryPermissions(source.entries, checks, policy.getEntryPermissions);
+        assertExplorerEntryPermissions(source.entries, checks, resolverFor(source.entries, policy));
         if (!checkWritable(owner)) return false;
         if (source === current.current.draft && options === currentUploadOptions.current && policy === currentPolicy.current) return true;
       }
@@ -496,7 +532,7 @@ export function useExplorerDraft({
         committing = false;
       }
     };
-  }, [checkWritable, requireEdit, commit, emitChange]);
+  }, [checkWritable, requireEdit, commit, emitChange, refuseLinked, resolverFor]);
 
   /** Classify first; rejected/empty batches never need an edit session. */
   const prepareAddSteps = useCallback(function* (files: readonly File[], parent: string, decisions: readonly ExplorerUploadDecision[] = [], uploadSession: ExplorerUploadSession = createExplorerUploadSession(), owner?: symbol, signal?: AbortSignal, staged?: StagedUpload): Generator<ExplorerImportProgress, {
@@ -505,6 +541,7 @@ export function useExplorerDraft({
     commit: () => ExplorerUploadResult | undefined;
   } | undefined> {
     if (!checkWritable(owner)) return;
+    refuseLinked(parent);
     folderLoadingRef.current?.assertLoadedForChecks([{ id: parent, operation: "upload" }]);
     const captured = [...files];
     const answers = decisions.map(decision => ({ ...decision, existing: { ...decision.existing, source: decision.existing.source ? { ...decision.existing.source } : null } }));
@@ -564,7 +601,7 @@ export function useExplorerDraft({
           }
         }
         folderLoadingRef.current?.assertLoadedForChecks(checks);
-        assertExplorerEntryPermissions(source.entries, checks, policy.getEntryPermissions);
+        assertExplorerEntryPermissions(source.entries, checks, resolverFor(source.entries, policy));
         if (signal?.aborted || !checkWritable(owner)) return false;
         if (source === current.current.draft && options === currentUploadOptions.current && policy === currentPolicy.current) return true;
       }
@@ -612,7 +649,7 @@ export function useExplorerDraft({
         }
       },
     };
-  }, [checkWritable, requireEdit, commit, emitChange, emit]);
+  }, [checkWritable, requireEdit, commit, emitChange, emit, refuseLinked, resolverFor]);
 
   const prepareAdd = useCallback((files: readonly File[], parent: string, decisions: readonly ExplorerUploadDecision[] = [],
     uploadSession: ExplorerUploadSession = createExplorerUploadSession(), owner?: symbol) => {
@@ -631,6 +668,7 @@ export function useExplorerDraft({
     const answers = decisions.map(decision => ({ ...decision, existing: { ...decision.existing, source: decision.existing.source ? { ...decision.existing.source } : null } }));
     for (;;) {
       if (!checkWritable(owner)) return;
+      refuseLinked(parent);
       folderLoadingRef.current?.assertLoadedForChecks([{ id: parent, operation: "upload" }]);
       const source = current.current.draft, options = currentUploadOptions.current;
       try {
@@ -658,12 +696,109 @@ export function useExplorerDraft({
       // A yielded task may change the destination or upload restrictions. Retry
       // privately before reporting errors from a snapshot that is no longer current.
     }
-  }, [prepareAddSteps, checkWritable, emit]);
+  }, [prepareAddSteps, checkWritable, emit, refuseLinked]);
   const requiresAsyncUpload = useCallback((files: readonly File[]) => requiresUploadContentInspection(files, currentUploadOptions.current), []);
 
   const apply = useCallback((action: ExplorerAction) => {
     prepareAction(action)?.();
   }, [prepareAction]);
+
+  /**
+   * A command on what a link shows, from classifyExplorerLinkedAction or classifyExplorerLinkedUpload.
+   * Everything that can be refused is refused here, before the host is asked: null when there is
+   * nothing to do. `run` asks the host at once; nothing enters the draft, no edit session is
+   * taken, and the folders involved are listed again however the request ends. It resolves false
+   * when cancelled and rejects with the host's error. One such operation runs at a time.
+   */
+  const prepareLinked = useCallback((command: ExplorerLinkedCommandTarget, execution: ExplorerLinkedExecution = {}): null | {
+    run: () => Promise<boolean>;
+    /** For an upload: how many files the host is handed, and those left out by the upload limits. */
+    fileCount: number;
+    rejections: readonly ExplorerUploadRejection[];
+  } => {
+    const { owner, signal } = execution;
+    const available = () => {
+      if (!checkWritable(owner) || signal?.aborted) return false;
+      if (linkedOperation.current) throw new Error(LINKED_BUSY);
+      return true;
+    };
+    if (!available()) return null;
+    if (command?.kind !== "linked") throw new Error("リンクされたフォルダの中の項目への操作を指定してください");
+    const uploading = command.operation === "upload";
+    if (uploading && !Array.isArray(execution.files)) throw new Error("ファイルを選択してください");
+    if (uploading && !execution.files!.length) return null;
+    let files: readonly ExplorerLinkedUploadFile[] = [], rejections: readonly ExplorerUploadRejection[] = [];
+    // Checked against what is shown now, and again when the host is asked.
+    const resolve = () => {
+      const described = describeExplorerLinkedCommand(getEntries(), command, files);
+      if (!described) return null;
+      assertEntryPermissions(described.checks);
+      const handler = currentPolicy.current.linkedOperations?.[command.operation];
+      if (typeof handler !== "function") throw new Error(EXPLORER_LINKED_REFUSAL);
+      return { ...described, handler: handler as (request: unknown, context: ExplorerLinkedFolderContext) => void | Promise<void> };
+    };
+    if (!resolve()) return null;
+    if (uploading) {
+      try { ({ files, rejections } = prepareExplorerLinkedUpload(execution.files!, currentUploadOptions.current)); }
+      catch (error) {
+        if (error instanceof ExplorerUploadValidationError) emit(() => ({
+          type: "upload", status: "rejected", parentId: command.folderId!,
+          parentPath: formatExplorerPath(getEntries(), command.folderId!),
+          attemptedCount: execution.files!.length, message: error.message,
+          rejections: cloneUploadRejections(error.rejections),
+        }));
+        throw error;
+      }
+    }
+    let started = false;
+    const run = async (): Promise<boolean> => {
+      if (started || !available()) return false;
+      const described = resolve();
+      if (!described) return false;
+      started = true;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      linkedOperation.current = controller;
+      setLinkedRunning(true);
+      signal?.addEventListener("abort", abort, { once: true });
+      const report = (status: ExplorerLinkedOperationEvent["status"], message?: string) => emit(() => ({
+        type: "linked-operation", status, operation: command.operation, linkId: command.linkId, entryIds: [...command.entryIds],
+        ...(command.folderId !== undefined ? { folderId: command.folderId } : {}),
+        ...(command.name !== undefined ? { name: command.name } : {}),
+        ...(uploading ? { fileCount: files.length, rejections: cloneUploadRejections(rejections) } : {}),
+        ...(message !== undefined ? { message } : {}),
+      }));
+      let failure: Error | undefined;
+      try {
+        report("start");
+        // A host that goes on after a cancellation holds nothing back here.
+        const cancelled = new Promise<void>(done => controller.signal.addEventListener("abort", () => done(), { once: true }));
+        const work = new Promise<void>(done => done(controller.signal.aborted ? undefined
+          : described.handler(described.request, Object.freeze({ signal: controller.signal }))));
+        work.catch(() => {});
+        await Promise.race([work, cancelled]);
+      } catch (error) {
+        failure = error instanceof Error && error.message ? error : new Error("リンク先で処理できませんでした");
+      }
+      const stopped = controller.signal.aborted;
+      try {
+        // What the source holds now is shown, whatever became of the request.
+        await Promise.all(described.folderIds.map(id =>
+          folderLoadingRef.current?.reloadLinkedFolder(id, undefined, false).catch(() => false)));
+      } finally {
+        signal?.removeEventListener("abort", abort);
+        if (linkedOperation.current === controller) {
+          linkedOperation.current = null;
+          if (mounted.current) setLinkedRunning(false);
+        }
+      }
+      if (stopped) { report("cancelled"); return false; }
+      if (failure) { report("error", failure.message); throw failure; }
+      report("success");
+      return true;
+    };
+    return { run, fileCount: files.length, rejections: cloneUploadRejections(rejections) };
+  }, [checkWritable, getEntries, assertEntryPermissions, emit]);
 
   const add = useCallback((files: readonly File[], parent: string, decisions: readonly ExplorerUploadDecision[] = [], uploadSession?: ExplorerUploadSession): ExplorerUploadResult | undefined =>
     prepareAdd(files, parent, decisions, uploadSession)?.commit(), [prepareAdd]);
@@ -766,12 +901,13 @@ export function useExplorerDraft({
         if (!canMutate() || session.current !== savingSession || session.current?.phase !== "edit" ||
           current.current.draft !== snapshot || current.current.baseline !== previous.baseline)
           throw new Error("項目の状態が変更されたため、もう一度操作してください");
+        const before = resolverFor(previous.baseline.entries, policy);
         assertExplorerEntryPermissions(previous.baseline.entries,
-          checksForExplorerChanges(previous.baseline.entries, snapshot.entries), policy.getEntryPermissions);
+          checksForExplorerChanges(previous.baseline.entries, snapshot.entries), before);
         assertExplorerEntryPermissions(previous.baseline.entries,
-          payload.changes.deleted.map(entry => ({ id: entry.id, operation: "save" })), policy.getEntryPermissions);
+          payload.changes.deleted.map(entry => ({ id: entry.id, operation: "save" })), before);
         assertExplorerEntryPermissions(snapshot.entries,
-          [...payload.changes.created, ...payload.changes.updated].map(entry => ({ id: entry.id, operation: "save" })), policy.getEntryPermissions);
+          [...payload.changes.created, ...payload.changes.updated].map(entry => ({ id: entry.id, operation: "save" })), resolverFor(snapshot.entries, policy));
         if (!isCurrent()) return false;
         if (policy === currentPolicy.current) {
           permittedSaveHandler = policy.onSave;
@@ -816,7 +952,7 @@ export function useExplorerDraft({
     } finally {
       if (persistenceRequest.current === request) persistenceRequest.current = null;
     }
-  }, [commit, emit, finishEdit, requestEdit, canMutate, isImporting]);
+  }, [commit, emit, finishEdit, requestEdit, canMutate, isImporting, resolverFor]);
 
   const refresh = useCallback(async (): Promise<boolean> => {
     const refreshHandler = currentPolicy.current.onRefresh;
@@ -843,7 +979,7 @@ export function useExplorerDraft({
       try {
         const previousEditRevision = currentEditRevision.current;
         commit({ ...previous, baseline: snapshot, draft: snapshot, refreshing: false,
-          saveError: null, refreshError: null, contentRevision: previous.contentRevision + 1 });
+          saveError: null, refreshError: null, contentRevision: previous.contentRevision + 1 }, { dropLinked: true });
         // Publish the new listing before releasing the previous editing session.
         emit(() => ({ type: "refresh", status: "success", entries: describeEntries(snapshot.entries) }));
         if (isCurrent()) {
@@ -873,11 +1009,15 @@ export function useExplorerDraft({
 
   return {
     readOnly,
-    entries: state.draft.entries,
+    /** What is displayed: the listing, followed by what its linked folders have loaded. */
+    entries: mergeExplorerLinkedEntries(state.draft.entries, folderLoading.linkedEntries),
+    /** The draft's own entries, which are what a save sends. */
+    listingEntries: state.draft.entries,
     pendingUploadEntryIds,
     dirty,
     saving: state.saving,
-    importing,
+    /** A save waits: files are being read for the listing, or the host is changing what a link shows. */
+    importing: importing || linkedRunning,
     isImporting,
     registerImport,
     cancelImports,
@@ -893,6 +1033,11 @@ export function useExplorerDraft({
     getFolderLoadState: folderLoading.getFolderLoadState,
     folderLoadRevision: folderLoading.folderLoadRevision,
     folderLoadingEnabled: folderLoading.folderLoadingEnabled,
+    /** Some folder may still have to be listed when it is shown: the listing is partial, or it has linked folders. */
+    onDemandFolders: folderLoading.folderLoadingEnabled || typeof linkedLoad === "function" || getEntryIndex(state.draft.entries).hasLinks,
+    reloadLinkedFolder: folderLoading.reloadLinkedFolder,
+    /** This render's permission answers, with the rules of linked folders included. */
+    entryPermissions,
     assertLoadedForChecks: folderLoading.assertLoadedForChecks,
     uploadAccept: uploadOptions.accept,
     editMode: readOnly ? "view" as const : editState.mode,
@@ -905,6 +1050,7 @@ export function useExplorerDraft({
     getEditState,
     getEditRevision,
     getEntries,
+    getListingEntries,
     assertEntryPermissions,
     getDirty,
     isBusy,
@@ -915,6 +1061,7 @@ export function useExplorerDraft({
     setContextMenuBlocking,
     endContextMenuOperation,
     prepareAction,
+    prepareLinked,
     prepareAdd,
     prepareAddAsync,
     requiresAsyncUpload,

@@ -13,6 +13,7 @@ import { isExplorerRenameEnabled, type ResolvedExplorerOptions } from "../model/
 import { getEntryIndex } from "../model/entry-index";
 import type { ExplorerWorkspace } from "./use-explorer-workspace";
 import type { useExplorerUpload } from "./use-explorer-upload";
+import { classifyExplorerLinkedAction, classifyExplorerLinkedUpload } from "../model/linked-folders";
 import type { ExplorerEditIntent } from "../model/edit-session";
 import { normalizeEntryAttributes } from "../model/attributes";
 import { resolveExplorerHeaderItems, type ExplorerHeaderAction, type ExplorerHeaderItemContext,
@@ -152,7 +153,14 @@ export function useExplorerContextMenu(options: Options) {
         } catch (error) { onError(error); return false; }
       };
       const latest = check();
-      if (change.type === "upload") {
+      // What a link shows is changed by its host: at once, without an edit session.
+      const shown = latest.workspace.draft.getEntries();
+      const target = change.type === "upload" ? classifyExplorerLinkedUpload(shown, change.parentId) : classifyExplorerLinkedAction(shown, change.action);
+      if (target.kind === "linked") {
+        const prepared = latest.workspace.draft.prepareLinked(target,
+          { owner, signal: operation.signal, ...(change.type === "upload" ? { files: change.files } : {}) });
+        if (prepared && !await prepared.run() && active()) throw new Error("変更は行われませんでした");
+      } else if (change.type === "upload") {
         await latest.upload.startAsync(change.files, change.parentId,
           change.files.some(file => !!file.webkitRelativePath), { owner, signal: operation.signal, runEdit, onCancel: () => cancelCurrent.current() });
       } else {

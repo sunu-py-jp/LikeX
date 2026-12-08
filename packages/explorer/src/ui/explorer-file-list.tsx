@@ -21,9 +21,11 @@ import {
   Info,
   Loader2,
   Pencil,
+  RefreshCw,
   Scissors,
   Star,
   Trash2,
+  Unlink,
   Upload,
 } from "lucide-react";
 import { ContextMenu, DropdownMenu } from "./explorer-overlays";
@@ -125,9 +127,17 @@ function EntryMenuItems({
     folderLoadingEnabled,
     loadFolderTree,
     fileActivationEnabled,
-  } = useExplorerFields("selected", "disabled", "features", "query", "openEntry", "openContainingFolder", "showModal", "setDetailId", "copyToClipboard", "act", "download", "externalDownload", "busy", "canEditFavorites", "uiOptions", "folderLoadingEnabled", "loadFolderTree", "fileActivationEnabled");
+    selectedEntries,
+    getLinkId,
+    refreshLinkedFolder,
+  } = useExplorerFields("selected", "disabled", "features", "query", "openEntry", "openContainingFolder", "showModal", "setDetailId", "copyToClipboard", "act", "download", "externalDownload", "busy", "canEditFavorites", "uiOptions", "folderLoadingEnabled", "loadFolderTree", "fileActivationEnabled", "selectedEntries", "getLinkId", "refreshLinkedFolder");
   const own = useMemo(() => [entry.id], [entry.id]);
-  const ids = context && !singleTarget && selected.includes(entry.id) ? selected : own;
+  const acrossSelection = context && !singleTarget && selected.includes(entry.id);
+  const ids = acrossSelection ? selected : own;
+  // A folder listed by a link's source: the link itself, or a folder shown inside it.
+  const linkedFolder = entry.kind === "folder" && (entry.linked || !!getLinkId(entry.parent));
+  // Removing links takes them out of the listing; what they lead to stays.
+  const unlinking = (acrossSelection ? selectedEntries : [entry]).every(target => target.linked);
   // Asked only for the operations this menu offers. Opening a file is refused only where it opens
   // the preview; a folder or an activated file is not previewed.
   const refused = useExplorerOperationDenials({
@@ -161,9 +171,14 @@ function EntryMenuItems({
           <FolderInput />フォルダを開く
         </Item>
       ),
-      folderLoadingEnabled && uiOptions.loadFolderAction && entry.kind === "folder" && (
+      folderLoadingEnabled && uiOptions.loadFolderAction && entry.kind === "folder" && !linkedFolder && (
         <Item key="load-subtree" className={menuItemClass} disabled={busy} onSelect={() => { void loadFolderTree(entry.id); }}>
           <FolderOpen />配下を読み込む
+        </Item>
+      ),
+      linkedFolder && (
+        <Item key="refresh-linked" className={menuItemClass} disabled={busy} onSelect={() => { void refreshLinkedFolder(entry.id); }}>
+          <RefreshCw />最新の状態に更新
         </Item>
       ),
       features.details && (
@@ -278,8 +293,8 @@ function EntryMenuItems({
           disabled={disabled || !!refused.delete}
           onSelect={() => showModal("delete", ids)}
         >
-          <Trash2 />
-          削除{context && <span className={shortcutClass}>{shortcutLabel("delete")}</span>}
+          {unlinking ? <Unlink /> : <Trash2 />}
+          {unlinking ? "リンクを解除" : "削除"}{context && <span className={shortcutClass}>{shortcutLabel("delete")}</span>}
         </Item>
       ),
     ],
@@ -571,11 +586,12 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
     selectionOptions,
     uiOptions,
     canDrag,
+    currentLinkId,
     renamingEntryId,
     previewTrigger,
     fileActivationEnabled,
     canEditFavorites,
-  } = useExplorerFields("rootLabel", "entries", "navigationEntries", "visible", "pendingImportEntries", "openPendingImportFolder", "selectedSet", "activeTabId", "focusEntryRef", "revealRequest", "clipboard", "disabled", "busy", "view", "defaultColumnWidths", "compact", "query", "searchPending", "searchHasMore", "searchLoadingMore", "searchLoadMoreError", "loadMoreSearchResults", "folderPending", "folderError", "retryFolder", "searchResultHits", "searchResultDetailsHeight", "searchResultDetailsMaxLines", "renderSearchResult", "renderEmptyState", "emptyStateActions", "locationInfo", "searchError", "retrySearch", "canSort", "location", "special", "provisionalLocation", "currentParent", "dragOver", "externalDrag", "hostDropTypes", "readFile", "displayedSort", "setSelected", "setDragOver", "setExternalDrag", "allowDrop", "drop", "rowKey", "startDrag", "selectEntry", "openEntry", "toggleSelect", "entryId", "features", "selectionOptions", "uiOptions", "canDrag", "renamingEntryId", "previewTrigger", "fileActivationEnabled", "canEditFavorites");
+  } = useExplorerFields("rootLabel", "entries", "navigationEntries", "visible", "pendingImportEntries", "openPendingImportFolder", "selectedSet", "activeTabId", "focusEntryRef", "revealRequest", "clipboard", "disabled", "busy", "view", "defaultColumnWidths", "compact", "query", "searchPending", "searchHasMore", "searchLoadingMore", "searchLoadMoreError", "loadMoreSearchResults", "folderPending", "folderError", "retryFolder", "searchResultHits", "searchResultDetailsHeight", "searchResultDetailsMaxLines", "renderSearchResult", "renderEmptyState", "emptyStateActions", "locationInfo", "searchError", "retrySearch", "canSort", "location", "special", "provisionalLocation", "currentParent", "dragOver", "externalDrag", "hostDropTypes", "readFile", "displayedSort", "setSelected", "setDragOver", "setExternalDrag", "allowDrop", "drop", "rowKey", "startDrag", "selectEntry", "openEntry", "toggleSelect", "entryId", "features", "selectionOptions", "uiOptions", "canDrag", "renamingEntryId", "previewTrigger", "fileActivationEnabled", "canEditFavorites", "currentLinkId");
   const mobile = useExplorerDom().layout === "mobile";
   const { scheduleRename, cancelPendingRename } = useEntryRenameDelay();
   const suppressNamePreview = useRef(false);
@@ -784,8 +800,8 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
         }}
         onDragOver={(event) => {
           if (special || !acceptsDrop(event)) return;
-          allowDrop(event, currentParent);
-          if (canUpload && addsFiles(event)) setExternalDrag(true);
+          // The overlay invites a drop, so it is shown only where the folder takes one.
+          if (allowDrop(event, currentParent) && canUpload && addsFiles(event)) setExternalDrag(true);
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node)) {
@@ -804,7 +820,7 @@ export const ExplorerFileList = memo(function ExplorerFileList() {
               ここにドロップして追加
             </strong>
             <span className="lxe:w-full lxe:text-center lxe:text-xs">
-              保存するまで、この画面で保持します
+              {currentLinkId ? "リンク先にすぐ追加されます" : "保存するまで、この画面で保持します"}
             </span>
           </div>
         )}

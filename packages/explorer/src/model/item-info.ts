@@ -1,6 +1,6 @@
 import type { ExplorerEntry } from "./draft";
 import { formatExplorerPath } from "./path";
-import { getEntryIndex, type EntryIndex } from "./entry-index";
+import { getContainingLinkId, getEntryIndex, type EntryIndex } from "./entry-index";
 import { entryExtension } from "./entries";
 
 /** An isolated description of an item at the time of a host notification. */
@@ -11,6 +11,8 @@ export type ExplorerItemInfo = Readonly<
     path: string;
     /** Last file extension, lowercase without a dot; empty for folders/dotfiles. */
     extension: string;
+    /** Set on an entry shown inside a linked folder: the ID of that link. The link itself has `linked` instead. */
+    linkId?: string;
   }
 >;
 
@@ -20,11 +22,13 @@ export function describeEntry(
   index: EntryIndex<ExplorerEntry> = getEntryIndex(entries),
 ): ExplorerItemInfo {
   const parentPath = formatExplorerPath(entries, entry.parent, index);
+  const linkId = getContainingLinkId(index, entry.parent);
   return {
     ...entry,
     source: entry.source ? { ...entry.source } : null,
     path: `${parentPath === "/" ? "" : parentPath}/${entry.name}`,
     extension: entryExtension(entry),
+    ...(linkId ? { linkId } : {}),
   };
 }
 

@@ -153,7 +153,8 @@ async function mountFolderView(t, load) {
   let current, renderer, ids = ['root'];
   const defaultView = new EventTarget(), states = new Map();
   const unloaded = { status: 'unloaded', error: null };
-  const draft = { folderLoadingEnabled: true, folderLoadRevision: 0, saving: false, refreshing: false,
+  // The view asks whether any folder is listed on demand: a partial listing, or one with linked folders.
+  const draft = { folderLoadingEnabled: true, onDemandFolders: true, folderLoadRevision: 0, saving: false, refreshing: false,
     loadFolder: load, getFolderLoadState: id => states.get(id) ?? unloaded };
   const ownerDocument = { defaultView };
   function Harness() { current = useExplorerFolderView(draft, ids, ownerDocument); return null; }

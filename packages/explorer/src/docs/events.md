@@ -51,7 +51,7 @@ export function ExplorerWithSelection(props: Props) {
 type ExplorerEventHandler = (event: ExplorerEvent) => void | Promise<void>;
 ```
 
-`ExplorerEvent` は `type` で判別するunionです。`save`・`refresh`・`folder-load`・`download`・`upload` はさらに `status`、`window` は `action` で判別できます。`ExplorerEvent`、`ExplorerEventHandler`、`ExplorerDraftEvent`、`ExplorerChangeInfo`、`ExplorerLocationInfo`、`ExplorerFolderLoadEvent`、`ExplorerDownloadRequest`、`ExplorerUploadRejectedEvent`、`ExplorerUploadSkippedEvent` を公開入口からimportできます。
+`ExplorerEvent` は `type` で判別するunionです。`save`・`refresh`・`folder-load`・`linked-operation`・`download`・`upload` はさらに `status`、`window` は `action` で判別できます。`ExplorerEvent`、`ExplorerEventHandler`、`ExplorerDraftEvent`、`ExplorerChangeInfo`、`ExplorerLocationInfo`、`ExplorerFolderLoadEvent`、`ExplorerLinkedOperationEvent`、`ExplorerDownloadRequest`、`ExplorerUploadRejectedEvent`、`ExplorerUploadSkippedEvent` を公開入口からimportできます。
 
 | `event.type` | 通知のタイミングと主なデータ |
 | --- | --- |
@@ -60,7 +60,8 @@ type ExplorerEventHandler = (event: ExplorerEvent) => void | Promise<void>;
 | `discard` | 下書きを破棄したとき。戻した一覧 `entries`。 |
 | `save` | `status: "start"` は保存に渡す `payload`、`"success"` は保存後の `entries`、`"error"` は `message`。 |
 | `refresh` | `status: "start"` は再取得開始、`"success"` は反映した最新の `entries`、`"error"` は失敗の `message`。未保存確認の取り消しでは発行しません。 |
-| `folder-load` | フォルダ直下の遅延取得。`status: "start"` / `"success"` / `"error"` と `folderId`・`path`。成功時はキャッシュに新規追加した `addedCount`、失敗時は `message`。取得による追加は編集の `change` ではありません。 |
+| `folder-load` | フォルダ直下の遅延取得。`status: "start"` / `"success"` / `"error"` と `folderId`・`path`。成功時はキャッシュに新規追加した `addedCount`、失敗時は `message`。取得による追加は編集の `change` ではありません。[リンクフォルダ](./linked-folders.md)とその中のフォルダの取得には `linkId` が付きます。 |
+| `linked-operation` | リンクフォルダの中の変更を親アプリへ任せたとき。`status: "start"` / `"success"` / `"error"` / `"cancelled"` と `operation`・`linkId`・`entryIds`。操作に応じて `folderId`・`name`・`fileCount`・`rejections`、失敗時は `message`。下書きを変更しないため `change` は発行しません。[型と通知内容](./linked-folders.md) |
 | `search-hydrate` | 外部検索のバッチやページの `entries` から新しい項目をキャッシュへ追加したとき。`addedCount` は祖先を含む追加メタデータ件数で、hit数ではありません。0件では通知せず、dirtyや編集の `change` を発生させません。検索ページ間の重複メタデータは新規追加に数えません。 |
 | `edit-mode` | 編集許可の `mode`・`reason`・`requestId`・最初の操作 `request` と任意の `message`。要求・許可・拒否・取得失敗・セッション終了を通知します。 |
 | `navigate` | 表示場所が変わった後。`location` に `kind`、`id`、`name`、`path`。お気に入り・最近の一覧は `id` と `path` が `null`。 |
@@ -78,7 +79,7 @@ type ExplorerEventHandler = (event: ExplorerEvent) => void | Promise<void>;
 
 `onEvent` の `navigate`・`selection`・`tabs`・`view`・`details` は初回マウント時には通知せず、その後の状態変化を通知します。初期選択も受け取る場合は上記の `onSelectionChange` を使います。操作に伴って複数のイベントが届く場合があります。イベント内の項目情報は `ExplorerItemInfo` で、要求時点の表示パスと本体参照を含みます。フォルダの `extension` は空文字です。`save` の `start.payload` は通常の `ExplorerSavePayload` です。
 
-子ウィンドウで発生した `navigate`・`selection`・`tabs`・`view`・`details`・`clipboard`・`preview`・`download`・`download-progress`・`download-cancelled` には、その子の `windowId` を追加します。親のこれらの通知では省略します。`window` イベントには常に対象の `windowId` があります。`change`・`discard`・`save`・`refresh`・`folder-load`・`search-hydrate`・`upload`・`edit-mode` はワークスペース全体の通知で、ウィンドウごとに二重発行しません。
+子ウィンドウで発生した `navigate`・`selection`・`tabs`・`view`・`details`・`clipboard`・`preview`・`download`・`download-progress`・`download-cancelled` には、その子の `windowId` を追加します。親のこれらの通知では省略します。`window` イベントには常に対象の `windowId` があります。`change`・`discard`・`save`・`refresh`・`folder-load`・`linked-operation`・`search-hydrate`・`upload`・`edit-mode` はワークスペース全体の通知で、ウィンドウごとに二重発行しません。
 
 `navigate` は移動した事実、`folder-load` は追加取得の実行を表します。移動先が取得済みなら `navigate` のみ、ルートの初回取得では `navigate` を伴わず `folder-load` が届く場合があります。`navigate` の受信から `initialEntries` を差し替えて取得を行う必要はなく、`onLoadFolder` に取得処理を接続します。[フォルダ単位の読み込み](./folder-loading.md)
 

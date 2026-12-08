@@ -10,6 +10,15 @@ export { mergeExplorerFolderEntries } from "./folder-loading";
 export { mergeExplorerSearchEntries } from "./search-entries";
 export type { ExplorerFolderLoadRequest, ExplorerFolderLoadContext, ExplorerFolderLoadHandler, ExplorerFolderLoadingOptions,
   ExplorerFolderLoadOptions, ExplorerFolderLoadState, ExplorerFolderLoadEvent } from "./folder-loading";
+export {
+  mergeExplorerLinkedEntries, prepareExplorerLinkedEntries, replaceExplorerLinkedEntries, composeExplorerLinkedPermissions,
+  classifyExplorerLinkedAction, classifyExplorerLinkedUpload, describeExplorerLinkedCommand, prepareExplorerLinkedUpload,
+} from "./linked-folders";
+export type {
+  ExplorerLinkedFolderLoadRequest, ExplorerLinkedFolderContext, ExplorerLinkedFolderLoadHandler, ExplorerLinkedFoldersOptions,
+  ExplorerLinkedOperation, ExplorerLinkedOperations, ExplorerLinkedOperationRequests, ExplorerLinkedUploadFile, ExplorerLinkedOperationEvent,
+  ExplorerLinkedCommand, ExplorerLinkedCommandTarget, ExplorerLinkedRequest,
+} from "./linked-folders";
 export { describeEntry, describeEntries } from "./item-info";
 export type { ExplorerItemInfo } from "./item-info";
 export { resolveExplorerPickerItems } from "./picker";

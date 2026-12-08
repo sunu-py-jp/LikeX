@@ -22,6 +22,7 @@ ExplorerとExplorerPopupに共通するpropsと公開型の契約です。具体
 | `onRefresh` | 任意の `() => readonly ExplorerEntry[] \| Promise<readonly ExplorerEntry[]>`。アドレスバー直前の更新ボタンから最新一覧を取得します。未指定ならボタンを隠します。初回の自動読込は行わず、読み取り専用でも利用できます。 |
 | `onLoadFolder` | `ExplorerFolderLoadHandler`。`{ folderId, path }` と `{ signal }` を受け取り、フォルダ直下の完全な `readonly ExplorerEntry[]` またはPromiseを返します。初回表示・移動・ツリー展開で必要分を取得し、既読キャッシュを再利用します。[遅延読み込み](./folder-loading.md) |
 | `folderLoading` | `ExplorerFolderLoadingOptions`。`initialLoadedFolderIds` は初期一覧に直下をすべて含めてあるフォルダIDの配列。省略時はルートも未取得です。指定は初回マウント時に読みます。 |
+| `linkedFolders` | `ExplorerLinkedFoldersOptions`。`linked: true` のフォルダの中身を返す `load` と、中身の変更を親アプリが引き受ける任意の `operations`。中身は開いたときに取得し、下書きと保存データには入れません。`onLoadFolder` とは独立しています。[リンクフォルダ](./linked-folders.md) |
 | `onEditRequest` | `ExplorerEditHandler`。最初の有効な変更を適用する直前に親へ許可を求めます。入力欄やダイアログを開くだけでは呼びません。許可後は保存・破棄等までセッションを共有し、未指定なら同期で許可します。 |
 | `getEntryPermissions` | `ExplorerEntryPermissionsResolver`。操作のたびにファイル・フォルダごとの許可を同期的に返します。拒否時のメッセージを指定でき、確認後の反映直前にも再確認します。フォルダへの拒否は配下にも適用し、`appliesTo` で適用する場面を絞れます。拒否される操作はメニューとボタンで無効にして表示するため、表示時にも呼びます。[操作と指定例](./entry-permissions.md) |
 | `readOnly` | 任意の `boolean`。`true` なら `onSave` があっても読み取り専用です。`false` でも `onSave` がなければ編集できません。 |
@@ -188,6 +189,7 @@ if (result && !result.ok) {
 | --- | --- |
 | `getEntries(): readonly ExplorerItemInfo[] \| null` | 現在の全項目を、パスを含む独立したメタデータとして取得します。遅延読み込み時は取得済みキャッシュの範囲です。配列・項目・`source` の変更は内部へ反映しません。`File` 本体は共有します。 |
 | `loadFolder(folderId: string, options?: ExplorerFolderLoadOptions): Promise<boolean>` | 直下を取得します。`recursive: true` は配下全体、`signal` は利用側からの取消し。取得済みは再通信せず、取消しや取得失敗はfalse。表示の移動や未保存化はしません。[必要な配下を先に取得する](./folder-loading.md) |
+| `reloadLinkedFolder(folderId: string): Promise<boolean>` | リンクフォルダ、またはその中のフォルダの直下を親アプリから取得し直します。成功でtrue。対象外のフォルダ、取得の失敗、未マウントはfalse。未保存にはなりません。[中身を取得する](./linked-folders.md) |
 | `loadMoreSearchResults(): boolean` | メイン領域のアクティブな検索で次のページを要求します。失敗後は同じカーソルを再試行し、既存結果・選択を保ちます。`true` は受付、検索外・続きなし・処理中・未マウント等はfalse。取得の完了を待つPromiseではありません。[検索のページ取得](./search.md#search-paging) |
 | `execute(action: ExplorerAction): Promise<boolean>` | `create` / `createFile` / `rename` / `move` / `copy` / `delete` / `favorite` を実行します。対象の `ids` と作成・移動先の `parent` を指定します。`create` / `createFile` には、作成する項目の [`attributes`](./data-model.md#entry-attributes) も指定できます。`ids` を省略してもGUIの現在選択は使いません。作成先の省略はモデルと同じ `root` です。`rename` には `features.rename` と対象の `renameFiles` / `renameFolders` も適用し、無効なら変更せず `false` を返します。 |
 | `upload(files: readonly File[], parentId: string): Promise<boolean>` | 指定フォルダへ取り込みます。`webkitRelativePath` のある `File` はフォルダ取込です。サイズ・拡張子・件数制限、同名競合の確認、処理中表示、取消しはGUIと共通です。 |
@@ -196,7 +198,7 @@ if (result && !result.ok) {
 | `refresh(): Promise<boolean>` | `onRefresh` で一覧を再取得します。未保存の変更がある場合は通常の確認ダイアログを開き、その呼出しは `false` を返します。ユーザーが確認するとGUIの経路で再取得し、結果は `onEvent` で通知します。 |
 | `download(target: ExplorerEntryTarget): Promise<boolean>` | 指定ファイルを取得します。フォルダは内蔵ZIP、`onDownloadRequest` 指定時は親へ委譲します。認証・進捗・取消し・イベントの契約は[ダウンロード](./downloads.md)と共通です。 |
 
-`execute` / `upload` の `true` は下書きへの変更、`save` / `discard` / `refresh` の `true` は処理の成功、`download` の `true` は完了またはブラウザ・ホストへの引き渡しを意味します。変更なし、機能無効、編集不許可、処理中、取消し、検証・保存・取得エラーは `false` です。エラーの説明は通常の通知／既存イベントを利用します。`upload` は競合確認の回答または取消しまで待機し、全件スキップ・全件除外なら `false` です。表示されていないポップアップへ操作を予約せず、メイン領域が未マウント・閉じている間は取得が `null`、処理が `false` になります。切り離した子・孫領域の選択は操作対象にしません。
+`execute` / `upload` の `true` は下書きへの変更、`save` / `discard` / `refresh` の `true` は処理の成功、`download` の `true` は完了またはブラウザ・ホストへの引き渡しを意味します。変更なし、機能無効、編集不許可、処理中、取消し、検証・保存・取得エラーは `false` です。エラーの説明は通常の通知／既存イベントを利用します。`upload` は競合確認の回答または取消しまで待機し、全件スキップ・全件除外なら `false` です。対象が[リンクフォルダ](./linked-folders.md)の中にある `execute` / `upload` は下書きを変更せず、親アプリのハンドラーの完了を待ってその成否を返します。表示されていないポップアップへ操作を予約せず、メイン領域が未マウント・閉じている間は取得が `null`、処理が `false` になります。切り離した子・孫領域の選択は操作対象にしません。
 
 ```ts
 const api = explorerRef.current;

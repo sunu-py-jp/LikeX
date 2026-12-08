@@ -298,6 +298,8 @@ export function validateUploadFiles<T extends Readonly<{ file: File; name: strin
   files: readonly T[],
   options: ResolvedExplorerUploadOptions,
   session?: ExplorerUploadSession,
+  /** False leaves the contents unread: only names, extensions and sizes are judged. */
+  inspectContent = true,
 ): { accepted: T[]; rejections: ExplorerUploadRejection[] } {
   const accepted: T[] = [];
   const rejections: ExplorerUploadRejection[] = [];
@@ -327,7 +329,7 @@ export function validateUploadFiles<T extends Readonly<{ file: File; name: strin
         message: `${file.size}バイトは1ファイルの上限${maxFileSizeBytes}バイトを超えています`,
       });
     }
-    const rule = getUploadContentRule(name, options.contentLimitsByExtension);
+    const rule = inspectContent ? getUploadContentRule(name, options.contentLimitsByExtension) : undefined;
     if (!reasons.length && rule) {
       if (file.size === 0) reasons.push({ ...contentInspectionFailedRejection(rule),
         message: "空ファイルは内容を確認できません。実際のファイルをアップロードしてください" });

@@ -109,7 +109,7 @@ export type ExplorerEmptyStateRenderContext = Readonly<{
  * Return a component for hooks. Null/undefined uses defaultContent; false hides it. */
 export type ExplorerEmptyStateRenderer = (context: ExplorerEmptyStateRenderContext) => Exclude<ReactNode, Promise<unknown>>;
 
-export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave" | "onRefresh" | "onEditRequest" | "getEntryPermissions" | "onLoadFolder" | "folderLoading"> & {
+export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave" | "onRefresh" | "onEditRequest" | "getEntryPermissions" | "onLoadFolder" | "folderLoading" | "linkedFolders"> & {
   /** Read/edit the main pane's draft, navigate/select/preview, and manage host notifications. */
   ref?: Ref<ExplorerHandle>;
   /** Read on mount only. Change the React key to open another workspace. */

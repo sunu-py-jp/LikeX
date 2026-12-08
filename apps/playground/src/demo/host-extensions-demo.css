@@ -17,6 +17,8 @@
 .host-demo-attachments small { color: #748298; font-size: 11px; }
 .host-demo-steps { margin: 8px 0 0; padding-left: 18px; }
 .host-demo-steps li + li { margin-top: 4px; }
+.host-demo-toggle { display: flex; align-items: center; gap: 8px; margin: 8px 0; color: #223148; font-size: 13px; font-weight: 600; cursor: pointer; }
+.host-demo-toggle input { width: 16px; height: 16px; margin: 0; accent-color: #2f6fca; }
 .host-demo-log { list-style: none; margin: 8px 0 0; padding: 0; }
 .host-demo-log li { padding: 6px 0; border-bottom: 1px solid #e6ecf3; color: #354964; }
 .host-demo-log li:last-child { border-bottom: 0; }

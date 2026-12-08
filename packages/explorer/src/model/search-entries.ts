@@ -58,9 +58,14 @@ export function prepareExplorerSearchEntries(entries: readonly ExplorerEntry[]):
     const inputAttributes = properties.attributes;
     if (inputAttributes && !("value" in inputAttributes)) throw new Error("検索結果の項目の属性が正しくありません");
     const attributes = normalizeEntryAttributes(inputAttributes?.value);
+    // A folder found by the search can be a link. What it shows is not accepted here; the snapshot rejects it.
+    const inputLinked = properties.linked;
+    const linked: unknown = inputLinked && "value" in inputLinked ? inputLinked.value : undefined;
+    if ((inputLinked && !("value" in inputLinked)) || (linked !== undefined && typeof linked !== "boolean"))
+      throw new Error("リンクの指定が正しくありません");
     return Object.freeze({ id, parent, name, kind, size, favorite,
       mime: text(field(properties, "mime")), createdAt: text(field(properties, "createdAt")), updatedAt: text(field(properties, "updatedAt")), source,
-      ...(attributes ? { attributes } : {}) });
+      ...(attributes ? { attributes } : {}), ...(linked ? { linked: true } : {}) });
   });
   return Object.freeze({ entries: Object.freeze(copied), textLength });
 }

@@ -23,6 +23,7 @@ type ExplorerEntry = {
     | { kind: "local"; file: File }
     | null;
   attributes?: ExplorerEntryAttributes;
+  linked?: boolean;
 };
 ```
 
@@ -41,8 +42,9 @@ type ExplorerEntry = {
 | `favorite` | `0` が未登録、通常 `1` が登録済みです。 |
 | `source` | 保存済みの本体参照、ブラウザの `File`、または `null`。フォルダには `null` を指定します。 |
 | `attributes` | 任意。親アプリが自由に使えるJSON互換のオブジェクト。Explorerは内容を解釈しません。[親アプリ固有の属性](#entry-attributes) |
+| `linked` | 任意。`true` のフォルダは、別の保存先にあるフォルダへのリンクです。ファイルには指定できません。中身は一覧に含めず、開いたときに親アプリから取得します。[リンクフォルダ](./linked-folders.md) |
 
-ルートそのもののエントリーは作りません。子項目が参照するフォルダは、ルート以外すべて一覧に含めます。存在しない親、IDの重複、同じフォルダ内の同名項目、循環する親子関係は初期化時や保存結果の受け取り時にエラーになります。
+ルートそのもののエントリーは作りません。子項目が参照するフォルダは、ルート以外すべて一覧に含めます。存在しない親、IDの重複、同じフォルダ内の同名項目、循環する親子関係は初期化時や保存結果の受け取り時にエラーになります。`linked: true` のフォルダを親にした項目も一覧には含められません。
 
 ## フォルダ1つとファイル1つを表示する
 
@@ -163,7 +165,7 @@ const next = applyAction(snapshot, { action: "createFile", parent, name: "売上
 
 ## コールバックで受け取る情報
 
-`ExplorerItemInfo` は `ExplorerEntry` に現在の `path` と正規化済みの `extension: string` を加えた読み取り専用の情報です。プレビュー、選択イベント、カスタムメニューなどに使います。
+`ExplorerItemInfo` は `ExplorerEntry` に現在の `path` と正規化済みの `extension: string` を加えた読み取り専用の情報です。プレビュー、選択イベント、カスタムメニューなどに使います。[リンクフォルダ](./linked-folders.md)の中の項目には、リンクのIDを表す `linkId` が付きます。
 
 拡張子は最後のピリオド以降を小文字・点なしで表します。`Report.PDF` は `"pdf"`、`archive.tar.gz` は `"gz"`、`README`・`.env`・フォルダは `""` です。`ExplorerEntry.extension` は省略可能ですが、Explorerが保持する下書きや保存ペイロードでは計算済みの値を設定します。
 

@@ -2,7 +2,7 @@ import { createZipArchive, type ZipArchiveEntry } from "../core";
 import { createSnapshot, type ExplorerEntry } from "./draft";
 import { readEntryFile, type ExplorerFileReader } from "./file-content";
 
-/** Capture names and content references before any asynchronous host read starts. */
+/** Capture names and content references before any asynchronous host read starts. Linked folders below the folder are left out. */
 function* archiveItems(entries: readonly ExplorerEntry[], folderId: string, readFile?: ExplorerFileReader): Iterable<ZipArchiveEntry> {
   const snapshot = createSnapshot(entries).entries;
   const folder = snapshot.find(entry => entry.id === folderId);
@@ -21,7 +21,7 @@ function* archiveItems(entries: readonly ExplorerEntry[], folderId: string, read
       yield { path, directory: true, updatedAt: entry.updatedAt };
       const descendants = children.get(entry.id) ?? [];
       for (let index = descendants.length - 1; index >= 0; index--)
-        pending.push({ entry: descendants[index], parentPath: path });
+        if (!descendants[index].linked) pending.push({ entry: descendants[index], parentPath: path });
     } else yield { path, updatedAt: entry.updatedAt, content: () => readEntryFile(entry, readFile) };
   }
 }

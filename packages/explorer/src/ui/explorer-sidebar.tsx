@@ -50,10 +50,10 @@ export const ExplorerSidebar = memo(function ExplorerSidebar() {
     features,
     renamingEntryId,
     renameSource,
-    folderLoadingEnabled,
+    onDemandFolders,
     getFolderLoadState,
     loadFolder,
-  } = useExplorerFields("entries", "navigationEntries", "processingEntryIds", "openPendingImportFolder", "expanded", "setExpanded", "location", "rootLabel", "dragOver", "allowDrop", "setDragOver", "drop", "navigate", "mobileOpen", "setOpenMobile", "instanceId", "workspaceRef", "features", "renamingEntryId", "renameSource", "folderLoadingEnabled", "folderLoadRevision", "getFolderLoadState", "loadFolder");
+  } = useExplorerFields("entries", "navigationEntries", "processingEntryIds", "openPendingImportFolder", "expanded", "setExpanded", "location", "rootLabel", "dragOver", "allowDrop", "setDragOver", "drop", "navigate", "mobileOpen", "setOpenMobile", "instanceId", "workspaceRef", "features", "renamingEntryId", "renameSource", "onDemandFolders", "folderLoadRevision", "getFolderLoadState", "loadFolder");
   const rootPendingUpload = useOptionalExplorerSelector(context => context?.pendingUploadEntryIds?.has("root") ?? false);
 
   const mobile = useExplorerDom().layout === "mobile";
@@ -87,7 +87,8 @@ export const ExplorerSidebar = memo(function ExplorerSidebar() {
     [parent, [...folders].sort((a, b) => folderNameOrder.compare(a.name, b.name))])), [index]);
   const expandedSet = useMemo(() => new Set(expanded), [expanded]);
   const rootOpen = expandedSet.has("root");
-  const rootLoad = folderLoadingEnabled ? getFolderLoadState("root") : null;
+  // Folders that are listed when they are shown: those of a partial listing, and those of linked folders.
+  const rootLoad = onDemandFolders ? getFolderLoadState("root") : null;
   const rootHasChildren = (foldersByParent.get("root")?.length ?? 0) > 0 || !!(rootLoad && rootLoad.status !== "loaded");
 
   function tree(parent: string, depth = 0): ReactNode {
@@ -95,7 +96,7 @@ export const ExplorerSidebar = memo(function ExplorerSidebar() {
     return (foldersByParent.get(parent) ?? [])
       .map((entry) => {
         const open = expandedSet.has(entry.id);
-        const loadState = folderLoadingEnabled ? getFolderLoadState(entry.id) : null;
+        const loadState = onDemandFolders ? getFolderLoadState(entry.id) : null;
         const hasChildren = foldersByParent.has(entry.id) || !!(loadState && loadState.status !== "loaded");
         const pending = !committedIndex.byId.has(entry.id);
         const row = (

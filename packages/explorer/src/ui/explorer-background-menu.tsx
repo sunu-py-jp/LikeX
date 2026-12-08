@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { ClipboardPaste, FilePlus, FolderPlus, FolderUp, Upload } from "lucide-react";
+import { ClipboardPaste, FilePlus, FolderPlus, FolderUp, RefreshCw, Upload } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
 import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import { ContextMenu } from "./explorer-overlays";
@@ -15,8 +15,8 @@ import { preserveNativeContextMenu } from "./explorer-menu-target";
 
 /** Add to the displayed folder, only from the list's empty space. */
 export function ExplorerBackgroundMenu({ children }: { children: ReactElement }) {
-  const { features, uiOptions, special, provisionalLocation, query, busy, disabled, canPaste, paste, currentParent, showModal, chooseFiles, setSelected, instanceId, hasCustomContextMenu, getCustomContextMenu, folderLoadingEnabled, loadFolderTree } =
-    useExplorerFields("features", "uiOptions", "special", "provisionalLocation", "query", "busy", "disabled", "canPaste", "paste", "currentParent", "showModal", "chooseFiles", "setSelected", "instanceId", "hasCustomContextMenu", "getCustomContextMenu", "folderLoadingEnabled", "loadFolderTree");
+  const { features, uiOptions, special, provisionalLocation, query, busy, disabled, canPaste, paste, currentParent, showModal, chooseFiles, setSelected, instanceId, hasCustomContextMenu, getCustomContextMenu, folderLoadingEnabled, loadFolderTree, currentLinkId, refreshLinkedFolder } =
+    useExplorerFields("features", "uiOptions", "special", "provisionalLocation", "query", "busy", "disabled", "canPaste", "paste", "currentParent", "showModal", "chooseFiles", "setSelected", "instanceId", "hasCustomContextMenu", "getCustomContextMenu", "folderLoadingEnabled", "loadFolderTree", "currentLinkId", "refreshLinkedFolder");
   const [customMenu, setCustomMenu] = useState<ExplorerCustomMenu | null>(null);
   const [open, setOpen] = useState(false);
   const [targetParent, setTargetParent] = useState(currentParent);
@@ -30,17 +30,19 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
   const allowBuiltins = !special && !query.trim();
   const hasCreate = allowBuiltins && (features.createFile || features.createFolder);
   const hasUpload = allowBuiltins && (features.uploadFiles || features.uploadFolders);
-  const hasLoad = allowBuiltins && folderLoadingEnabled && uiOptions.loadFolderAction;
+  // A folder of a link is listed by the link's source, one folder at a time: it is loaded again, not read through.
+  const hasRefresh = allowBuiltins && !!currentLinkId;
+  const hasLoad = allowBuiltins && folderLoadingEnabled && uiOptions.loadFolderAction && !currentLinkId;
   const hasPaste = allowBuiltins && (features.copy || features.move);
   // Host items placed beside the built-in creation items; they remain when those are hidden.
   const hasCreateGroup = hasCreate || !!customMenu?.items.some(item => item.placement === "create");
-  if (provisionalLocation || !uiOptions.contextMenu || (!hasCreate && !hasUpload && !hasPaste && !hasLoad && !hasCustomContextMenu)) return children;
+  if (provisionalLocation || !uiOptions.contextMenu || (!hasCreate && !hasUpload && !hasPaste && !hasLoad && !hasRefresh && !hasCustomContextMenu)) return children;
 
   return (
     <ContextMenu.Root open={open} onOpenChange={nextOpen => {
       const menu = nextOpen ? getCustomContextMenu() : customMenu;
       if (nextOpen) { setCustomMenu(menu); setTargetParent(currentParent); }
-      const allowed = nextOpen && (hasCreate || hasUpload || hasPaste || hasLoad || !!menu?.items.length);
+      const allowed = nextOpen && (hasCreate || hasUpload || hasPaste || hasLoad || hasRefresh || !!menu?.items.length);
       actionHandoff.onOpenChange(allowed);
       setOpen(allowed);
     }}>
@@ -98,7 +100,13 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
           {hasLoad && <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => { void loadFolderTree(targetParent); }}>
             <FolderUp />配下を読み込む
           </ContextMenu.Item>}
-          <ExplorerCustomMenuItems menu={customMenu} group="other" separate={hasCreateGroup || hasUpload || hasPaste || hasLoad} defer={actionHandoff.defer} />
+          {hasRefresh && <>
+            {(hasCreateGroup || hasUpload || hasPaste) && <ContextMenu.Separator className={menuSeparatorClass} />}
+            <ContextMenu.Item className={menuItemClass} disabled={busy} onSelect={() => { void refreshLinkedFolder(targetParent); }}>
+              <RefreshCw />最新の状態に更新
+            </ContextMenu.Item>
+          </>}
+          <ExplorerCustomMenuItems menu={customMenu} group="other" separate={hasCreateGroup || hasUpload || hasPaste || hasLoad || hasRefresh} defer={actionHandoff.defer} />
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

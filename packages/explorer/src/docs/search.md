@@ -14,6 +14,8 @@
 
 [`onLoadFolder`](./folder-loading.md) で遅延読み込みしている場合、内蔵検索は取得済みキャッシュを対象にします。未取得を含む全件を検索するには、利用側の `onSearchRequest` でサーバー等を検索し、ヒットと必要な項目・祖先のメタデータを `{ hits, entries }` で返します。Explorerは検索サービスを実装せず、渡されたメタデータの検証・追加・表示を担当します。
 
+[リンクフォルダ](./linked-folders.md)の中身は、取得済みの範囲を内蔵検索の対象にします。`onSearchRequest` の `entries` には、リンクの中身を含められません。
+
 ### 入力時・Enter確定時を選ぶ
 
 ```tsx

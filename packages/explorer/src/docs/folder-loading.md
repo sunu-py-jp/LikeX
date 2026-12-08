@@ -62,7 +62,7 @@ const loadFolder: NonNullable<ExplorerProps["onLoadFolder"]> = async (
 
 ## 明示的な読み込みと未取得範囲の操作
 
-`ExplorerHandle` の `loadFolder(folderId, options?): Promise<boolean>` で、表示を移動せずに読み込めます。直下だけならoptionsを省略し、配下全体が必要なら `recursive: true` を指定します。`signal` で親側から取消しもできます。
+`ExplorerHandle` の `loadFolder(folderId, options?): Promise<boolean>` で、表示を移動せずに読み込めます。直下だけならoptionsを省略し、配下全体が必要なら `recursive: true` を指定します。`signal` で親側から取消しもできます。[リンクフォルダ](./linked-folders.md)の中身は `onLoadFolder` ではなく `linkedFolders.load` から取得します。`loadFolder` はリンクとその中のフォルダにも使えますが、`recursive: true` はリンクの中へ進みません。
 
 ```ts
 const api = explorerRef.current;

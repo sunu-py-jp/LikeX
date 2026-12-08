@@ -1127,6 +1127,11 @@
         "depth": 3
       },
       {
+        "id": "リンクフォルダの中身は保存しない",
+        "title": "リンクフォルダの中身は保存しない",
+        "depth": 3
+      },
+      {
         "id": "保存前の検証と保存後の通知",
         "title": "保存前の検証と保存後の通知",
         "depth": 3
@@ -1414,6 +1419,86 @@
         "id": "確認対象の形",
         "title": "確認対象の形",
         "depth": 3
+      }
+    ]
+  },
+  {
+    "id": "explorer/linked-folders",
+    "title": "リンクフォルダ",
+    "component": "explorer",
+    "section": "親アプリとの連携",
+    "output": "explorer/linked-folders/index.html",
+    "sources": [
+      "packages/explorer/src/docs/linked-folders.md"
+    ],
+    "keywords": [
+      "linkedFolders",
+      "linked",
+      "linkId",
+      "load",
+      "operations",
+      "reloadLinkedFolder",
+      "linked-operation",
+      "ExplorerLinkedFoldersOptions",
+      "SharePoint",
+      "リンク",
+      "外部フォルダ"
+    ],
+    "headings": [
+      {
+        "id": "最小構成",
+        "title": "最小構成",
+        "depth": 2
+      },
+      {
+        "id": "リンクの項目",
+        "title": "リンクの項目",
+        "depth": 2
+      },
+      {
+        "id": "リンクを追加する",
+        "title": "リンクを追加する",
+        "depth": 2
+      },
+      {
+        "id": "中身を取得する",
+        "title": "中身を取得する",
+        "depth": 2
+      },
+      {
+        "id": "リンクの中でできること",
+        "title": "リンクの中でできること",
+        "depth": 2
+      },
+      {
+        "id": "中身の変更を親アプリへ任せる",
+        "title": "中身の変更を親アプリへ任せる",
+        "depth": 2
+      },
+      {
+        "id": "見た目メニュー操作可否",
+        "title": "見た目・メニュー・操作可否",
+        "depth": 2
+      },
+      {
+        "id": "外部からの操作",
+        "title": "外部からの操作",
+        "depth": 2
+      },
+      {
+        "id": "イベント",
+        "title": "イベント",
+        "depth": 2
+      },
+      {
+        "id": "低レベルフックとモデルapi",
+        "title": "低レベルフックとモデルAPI",
+        "depth": 2
+      },
+      {
+        "id": "対応していないこと",
+        "title": "対応していないこと",
+        "depth": 2
       }
     ]
   },

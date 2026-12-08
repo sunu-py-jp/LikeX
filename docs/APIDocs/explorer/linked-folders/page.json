@@ -1,0 +1,8 @@
+{
+  "title": "リンクフォルダ",
+  "summary": "別の保存先のフォルダを一覧のフォルダにリンクし、中身を必要時に取得して表示します。中身の変更は親アプリへ任せられます。",
+  "source": "packages/explorer/src/docs/linked-folders.md",
+  "order": 147,
+  "keywords": ["linkedFolders", "linked", "linkId", "load", "operations", "reloadLinkedFolder", "linked-operation", "ExplorerLinkedFoldersOptions", "SharePoint", "リンク", "外部フォルダ"],
+  "section": "親アプリとの連携"
+}

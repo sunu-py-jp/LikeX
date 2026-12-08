@@ -32,6 +32,7 @@ import {
   Scissors,
   Star,
   Trash2,
+  Unlink,
   Undo2,
   Upload,
 } from "lucide-react";
@@ -199,6 +200,8 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     isExplorerRenameEnabled(features, selectedEntries[0].kind);
   const hasEdit =
     features.move || features.copy || showRename || features.delete;
+  // Removing links takes them out of the listing; what they lead to stays.
+  const unlinking = selectedEntries.length > 0 && selectedEntries.every(entry => entry.linked);
   // What the host refuses for the selection or for additions to the displayed folder, asked only for operations offered here.
   const refused = useExplorerOperationDenials({
     copy: features.copy ? selected : undefined,
@@ -370,13 +373,13 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
             )}
             {features.delete && (
               <ExplorerIconButton
-                label="削除"
+                label={unlinking ? "リンクを解除" : "削除"}
                 shortcut="delete"
                 onClick={() => showModal("delete")}
                 disabled={disabled || !selected.length}
                 reason={refused.delete}
               >
-                <Trash2 size={17} />
+                {unlinking ? <Unlink size={17} /> : <Trash2 size={17} />}
               </ExplorerIconButton>
             )}
             {(hasUpload || hasEdit) && hasView && <Divider />}
@@ -637,8 +640,9 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 onSelect={() => showModal("delete")}
                 disabled={disabled || !selected.length || !!refused.delete}
               >
-                <Trash2 size={16} className="lxe:text-[var(--explorer-danger)]" />
-                <span className="lxe:text-[var(--explorer-danger)]">削除</span>
+                {unlinking ? <Unlink size={16} className="lxe:text-[var(--explorer-danger)]" />
+                  : <Trash2 size={16} className="lxe:text-[var(--explorer-danger)]" />}
+                <span className="lxe:text-[var(--explorer-danger)]">{unlinking ? "リンクを解除" : "削除"}</span>
               </MenuItem>
             )}
             {(hasSelectionMenu || hasOperationMenu) && (

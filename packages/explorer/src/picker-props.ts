@@ -11,11 +11,14 @@ export type ExplorerPickerHandle = Pick<ExplorerNavigationHandle,
   cancel(): void;
 }>;
 
-/** A read-only picker over the host's virtual file hierarchy. */
+/**
+ * A read-only picker over the host's virtual file hierarchy. It chooses among the listing's own
+ * entries: linked folders in `initialEntries`, `onRefresh` and `onLoadFolder` results are left out.
+ */
 export type ExplorerPickerProps = Omit<ExplorerProps,
   "ref" | "onSave" | "onEditRequest" | "readOnly" | "selection" |
   "selectedFileMode" | "warnOnUnsavedChanges" | "getContextMenuItems" | "getHeaderItems" | "externalDrop" |
-  "contextMenuExecutionMode" | "onDownloadRequest" | "onPreviewRequest" | "onSelectionChange"> & {
+  "contextMenuExecutionMode" | "onDownloadRequest" | "onPreviewRequest" | "onSelectionChange" | "linkedFolders"> & {
   ref?: Ref<ExplorerPickerHandle>;
   kind?: ExplorerPickerKind;
   multiple?: boolean;

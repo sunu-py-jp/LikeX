@@ -95,6 +95,40 @@ function readPermissions(value: unknown): ExplorerEntryPermissions | undefined {
   return result;
 }
 
+// A registered symbol, so that copies of this module in separate bundles recognize each other's resolvers.
+const LAYERS = Symbol.for("likex.explorer.entry-permission-layers");
+type LayeredResolver = ExplorerEntryPermissionsResolver & { readonly [LAYERS]?: readonly ExplorerEntryPermissionsResolver[] };
+const layersOf = (resolver: ExplorerEntryPermissionsResolver): readonly ExplorerEntryPermissionsResolver[] =>
+  (resolver as LayeredResolver)[LAYERS] ?? [resolver];
+const refuses = (permission: ExplorerEntryPermission | undefined): permission is false | Exclude<ExplorerEntryPermission, boolean> =>
+  permission === false || (typeof permission === "object" && !permission.allowed);
+
+/**
+ * @internal Several resolvers consulted as one, in the given order. An operation is refused
+ * when any of them refuses it, and each refusal keeps its own message and reach.
+ */
+export function layerExplorerEntryPermissions(
+  ...resolvers: readonly (ExplorerEntryPermissionsResolver | undefined)[]
+): ExplorerEntryPermissionsResolver {
+  const layers = resolvers.flatMap(resolver => resolver ? layersOf(resolver) : []);
+  // Asked directly, one answer has to stand for all: the first message, and the widest reach.
+  const combined: ExplorerEntryPermissionsResolver = target => {
+    const result: Partial<Record<ExplorerEntryOperation, ExplorerEntryPermission>> = {};
+    for (const layer of layers) {
+      for (const [key, permission] of Object.entries(readPermissions(layer(target)) ?? {})) {
+        const operation = key as ExplorerEntryOperation, previous = result[operation];
+        if (!refuses(permission)) continue;
+        if (previous === undefined) { result[operation] = permission; continue; }
+        const first = typeof previous === "object" ? previous : undefined, next = typeof permission === "object" ? permission : undefined;
+        result[operation] = { allowed: false, message: first?.message ?? next?.message,
+          ...(first?.appliesTo && next?.appliesTo ? { appliesTo: [...new Set([...first.appliesTo, ...next.appliesTo])] } : {}) };
+      }
+    }
+    return result;
+  };
+  return Object.defineProperty(combined, LAYERS, { value: layers });
+}
+
 /**
  * Refusals in the order an operation reports them. Each entry is resolved once; resolver
  * payloads cannot mutate entries. A denial applies wherever its entry is consulted unless
@@ -151,15 +185,21 @@ function* refusals(
       while (descendants.length) {
         const id = descendants.pop()!;
         if (visited.has(id)) continue;
+        const linked = id !== "root" && index.byId.get(id)?.linked === true;
+        // A ZIP of a folder leaves out the links it holds.
+        if (linked && id !== check.id && check.operation === "download") continue;
         // Every operation walks a folder in the same order, so each stops at the same entry.
         if (!pending.has(id) && ++added > below) break;
         visited.add(id);
         add(id, check.operation, scope);
+        // What a link shows is not part of the listing: operating on the link does not reach into it.
+        if (linked) continue;
         for (const child of index.childrenByParent.get(id) ?? []) descendants.push(child.id);
       }
     }
   }
   if (!resolver) return;
+  const layers = layersOf(resolver);
   const open = (operation: ExplorerEntryOperation) => !settled?.has(operation);
   for (const [id, operations] of pending) {
     if (settled) {
@@ -169,22 +209,24 @@ function* refusals(
       if (!relevant) continue;
     }
     const entry = index.byId.get(id);
-    let permissions: ExplorerEntryPermissions | undefined;
-    let invalid = false;
-    try {
-      permissions = readPermissions(resolver(entry ? describeEntry(entries, entry, index) : { id: "root", kind: "root", path: "/" }));
-    } catch {
-      invalid = true;
-    }
+    const target: ExplorerEntryPermissionTarget = entry ? describeEntry(entries, entry, index) : { id: "root", kind: "root", path: "/" };
     const label = entry ? `「${entry.name}」` : "ルートフォルダ";
-    for (const [operation, scopes] of operations) {
-      if (!open(operation)) continue;
-      if (invalid) {
-        yield { entryId: id, operation, message: `${label}の${operationLabels[operation]}の許可を確認できません` };
-        continue;
+    for (const layer of layers) {
+      let permissions: ExplorerEntryPermissions | undefined;
+      let invalid = false;
+      try {
+        permissions = readPermissions(layer(target));
+      } catch {
+        invalid = true;
       }
-      const permission = permissions?.[operation];
-      if (permission === false || (typeof permission === "object" && !permission.allowed)) {
+      for (const [operation, scopes] of operations) {
+        if (!open(operation)) continue;
+        if (invalid) {
+          yield { entryId: id, operation, message: `${label}の${operationLabels[operation]}の許可を確認できません` };
+          continue;
+        }
+        const permission = permissions?.[operation];
+        if (!refuses(permission)) continue;
         const appliesTo = typeof permission === "object" ? permission.appliesTo : undefined;
         if (appliesTo && !appliesTo.some(scope => scopes.has(scope))) continue;
         const message = typeof permission === "object" && permission.message?.trim()

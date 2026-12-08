@@ -6,7 +6,7 @@ import { DEFAULT_EXPLORER_SEARCH_CONDITIONS, type ExplorerSearchConditions } fro
 import type { ExplorerEntry } from "../model/draft";
 import { matchesExplorerSelectionKind, type ExplorerSelectionKind, type ExplorerSelectionMode } from "../model/config";
 import { entryExtension } from "../model/entries";
-import { getEntryIndex } from "../model/entry-index";
+import { getContainingLinkId, getEntryIndex } from "../model/entry-index";
 import { naturalNameOrder } from "../model/text";
 import { FAVORITES, RECENT, type ExplorerLocation } from "./view-state";
 import type { TabViewState } from "./use-explorer-tabs";
@@ -38,7 +38,8 @@ export function useExplorerListing({ entries, location, query, conditions = DEFA
     const result = matcher
       ? entries.filter(entry => matcher.test(entry.name))
       : location === FAVORITES ? entries.filter(entry => !!entry.favorite)
-      : location === RECENT ? entries.filter(entry => entry.kind === "file")
+      // What a linked folder shows is not part of the listing's recent files.
+      : location === RECENT ? entries.filter(entry => entry.kind === "file" && !getContainingLinkId(entryIndex, entry.parent))
       : [...(entryIndex.childrenByParent.get(location as string) ?? [])];
     const sortKey = location === RECENT ? "updatedAt" : key;
     const direction = location === RECENT ? -1 : asc ? 1 : -1;

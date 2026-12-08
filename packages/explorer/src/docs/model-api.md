@@ -78,6 +78,8 @@ function replaceConfirmed(snapshot: ExplorerSnapshot, files: readonly File[], pa
 
 ## UIとの責務と互換性
 
+[リンクフォルダ](./linked-folders.md)は、`linked: true` を付けた `create` で追加し、名前変更・移動・解除も `applyAction` で実行できます。リンクの中身は別の保存先のデータなので、スナップショットには含めません。`applyAction` と `addFiles` 系のAPIは、リンクの中を対象にするとエラーになります。取得結果の検証や、親アプリへ渡す要求の組み立てには[専用の関数](./linked-folders.md)を使えます。
+
 純粋モデルAPIは `features`、`readOnly`、編集許可、UI通知、保存処理を管理しません。これらが必要な表示中のExplorerには[refの操作API](./api-reference.md#mounted-commands)を使います。Reactで独自UIを構築する場合は、既存の `useExplorerDraft` も引き続き利用できます。
 
 動画は既定で4時間以下です。内容検査が必要なファイルを既存の同期追加APIへ渡すと、検査済みの同じセッションでない限り `ExplorerUploadInspectionRequiredError` になります。非同期APIへ変更してください。Node.jsの動画・音声解析は `upload.inspectFile` を注入します。PDF・PPTXは標準処理で検査できます。[内容制限の対応範囲](./upload-content-limits.md)
