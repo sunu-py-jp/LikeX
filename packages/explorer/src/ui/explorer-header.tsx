@@ -5,6 +5,8 @@ import { isExplorerRenameEnabled } from "../model/config";
 
 import { memo, type ComponentProps, type ReactNode } from "react";
 import { DropdownMenu } from "./explorer-overlays";
+import { ExplorerDropdownContent as MenuContent, ExplorerDropdownItem as MenuItem } from "./explorer-dropdown";
+import { ExplorerAddDropdown, useExplorerAddItemsLocked } from "./explorer-add-items";
 import { mergeExplorerClasses } from "./explorer-classnames";
 import {
   ArrowDownToLine,
@@ -19,14 +21,13 @@ import {
   ClipboardPaste,
   Copy,
   Ellipsis,
-  File,
-  Folder,
   FolderInput,
   List,
   Loader2,
   Menu,
   PanelRight,
   Pencil,
+  Plus,
   RefreshCw,
   Save,
   Scissors,
@@ -44,51 +45,16 @@ import { ExplorerTabs } from "./explorer-tabs";
 import { ExplorerSearch } from "./explorer-search";
 import { ExplorerAddressBar } from "./explorer-address-bar";
 import { useRenameMenuFocus } from "./explorer-entry-name";
-import { useExplorerTheme } from "./explorer-theme";
 import { useExplorerDom } from "./explorer-dom-context";
 import { RECENT } from "../state/view-state";
 import {
   buttonClass,
   iconButtonClass,
-  menuContentClass,
   menuItemClass,
   menuSeparatorClass,
   ExplorerIconButton,
   viewModes,
 } from "./explorer-controls";
-
-function MenuContent({
-  children,
-  ...props
-}: ComponentProps<typeof DropdownMenu.Content>) {
-  const theme = useExplorerTheme();
-  const { portalContainer } = useExplorerDom();
-  const { instanceId } = useExplorerFields("instanceId");
-  return (
-    <DropdownMenu.Portal container={portalContainer}>
-      <DropdownMenu.Content
-        {...props}
-        data-explorer-portal={instanceId}
-        style={theme}
-        sideOffset={5}
-        className={menuContentClass}
-      >
-        {children}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  );
-}
-
-function MenuItem({
-  children,
-  ...props
-}: ComponentProps<typeof DropdownMenu.Item>) {
-  return (
-    <DropdownMenu.Item {...props} className={menuItemClass}>
-      {children}
-    </DropdownMenu.Item>
-  );
-}
 
 function MenuRadioItem({
   children,
@@ -190,10 +156,14 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     headerItems,
     runHeaderItem,
     customContextMenuBusy,
-  } = useExplorerFields("canSort", "travel", "historyIndex", "history", "navigate", "folder", "location", "special", "provisionalLocation", "setSelected", "disabled", "showModal", "startRename", "chooseFiles", "copyToClipboard", "selected", "paste", "displayedSort", "setSort", "view", "changeView", "compact", "changeCompact", "visible", "act", "selectedEntries", "download", "externalDownload", "busy", "saving", "importing", "refreshing", "canRefresh", "refreshEntries", "dirty", "saveChanges", "setDetailId", "mobileOpen", "setOpenMobile", "instanceId", "features", "selectionOptions", "uiOptions", "allowedViewModes", "canPaste", "readOnly", "canEditFavorites", "editMode", "cancelEditPermission", "currentParent", "headerItems", "runHeaderItem", "customContextMenuBusy");
+    headerAddItems,
+  } = useExplorerFields("canSort", "travel", "historyIndex", "history", "navigate", "folder", "location", "special", "provisionalLocation", "setSelected", "disabled", "showModal", "startRename", "chooseFiles", "copyToClipboard", "selected", "paste", "displayedSort", "setSort", "view", "changeView", "compact", "changeCompact", "visible", "act", "selectedEntries", "download", "externalDownload", "busy", "saving", "importing", "refreshing", "canRefresh", "refreshEntries", "dirty", "saveChanges", "setDetailId", "mobileOpen", "setOpenMobile", "instanceId", "features", "selectionOptions", "uiOptions", "allowedViewModes", "canPaste", "readOnly", "canEditFavorites", "editMode", "cancelEditPermission", "currentParent", "headerItems", "runHeaderItem", "customContextMenuBusy", "headerAddItems");
   const renameMenuFocus = useRenameMenuFocus();
   const mobile = useExplorerDom().layout === "mobile";
   const hasUpload = !provisionalLocation && (features.uploadFiles || features.uploadFolders);
+  // The host's own ways to add something join the upload choices, and keep the button when uploads are turned off.
+  const addItems = headerAddItems?.items.length ? headerAddItems : null;
+  const hasAdd = hasUpload || !!addItems;
   const showRename = features.rename && (selectedEntries.length === 0 ||
     selectedEntries.some(entry => isExplorerRenameEnabled(features, entry.kind)));
   const canRenameSelection = selectedEntries.length === 1 &&
@@ -210,8 +180,9 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     delete: features.delete ? selected : undefined,
     favorite: canEditFavorites ? selected : undefined,
     download: features.download && selectedEntries.length === 1 ? selected : undefined,
-    parent: (hasUpload || features.move || features.copy) && !special && !provisionalLocation ? currentParent : undefined,
+    parent: (hasAdd || features.move || features.copy) && !special && !provisionalLocation ? currentParent : undefined,
   });
+  const addLocked = useExplorerAddItemsLocked(refused.upload);
   const hasView = canSort || allowedViewModes.length > 1;
   const hasSelectionMenu = selectionOptions.mode !== "none";
   const hasOperationMenu =
@@ -295,38 +266,32 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
         className="lxe:flex lxe:min-w-0 lxe:items-center lxe:justify-end lxe:gap-1 lxe:border-b lxe:border-[var(--explorer-border)] lxe:p-1.5"
         aria-label="ファイル操作"
       >
-        {(hasUpload || hasEdit || hasView || hostToolbar.length > 0) && (
+        {(hasAdd || hasEdit || hasView || hostToolbar.length > 0) && (
           <div className="lxe:flex lxe:min-w-0 lxe:flex-1 lxe:items-center lxe:gap-1 lxe:overflow-x-auto lxe:[scrollbar-width:thin]">
-            {hasUpload && (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <Command disabled={disabled || special || !!refused.upload} title={refused.upload}>
-                    <Upload size={17} />
-                    <span>
-                      {features.uploadFiles
-                        ? "ファイルを追加"
-                        : "フォルダを追加"}
-                    </span>
-                    <ChevronDown size={12} />
-                  </Command>
-                </DropdownMenu.Trigger>
-                <MenuContent align="start">
-                  {features.uploadFiles && (
-                    <MenuItem onSelect={() => chooseFiles()}>
-                      <File size={16} />
-                      ファイルを選択
-                    </MenuItem>
-                  )}
-                  {features.uploadFolders && (
-                    <MenuItem onSelect={() => chooseFiles(true)}>
-                      <Folder size={16} />
-                      フォルダを選択
-                    </MenuItem>
-                  )}
-                </MenuContent>
-              </DropdownMenu.Root>
+            {hasAdd && (
+              <ExplorerAddDropdown
+                chooseFiles={hasUpload && features.uploadFiles ? () => chooseFiles() : undefined}
+                chooseFolder={hasUpload && features.uploadFolders ? () => chooseFiles(true) : undefined}
+                menu={addItems}
+                locked={addLocked}
+              >
+                {/* Pressable while anything in its list is: the uploads and the additions are locked separately. */}
+                <Command
+                  data-explorer-add-trigger=""
+                  disabled={(!hasUpload || disabled || special || !!refused.upload) && (!addItems || addLocked)}
+                  title={refused.upload}
+                >
+                  {hasUpload ? <Upload size={17} /> : <Plus size={17} />}
+                  <span>
+                    {hasUpload && features.uploadFiles
+                      ? "ファイルを追加"
+                      : addItems ? "追加" : "フォルダを追加"}
+                  </span>
+                  <ChevronDown size={12} />
+                </Command>
+              </ExplorerAddDropdown>
             )}
-            {hasUpload && hasEdit && <Divider />}
+            {hasAdd && hasEdit && <Divider />}
             {features.move && (
               <ExplorerIconButton
                 label="切り取り"
@@ -382,7 +347,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 {unlinking ? <Unlink size={17} /> : <Trash2 size={17} />}
               </ExplorerIconButton>
             )}
-            {(hasUpload || hasEdit) && hasView && <Divider />}
+            {(hasAdd || hasEdit) && hasView && <Divider />}
             {canSort && (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
@@ -473,7 +438,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 </MenuContent>
               </DropdownMenu.Root>
             )}
-            {hostToolbar.length > 0 && (hasUpload || hasEdit || hasView) && <Divider />}
+            {hostToolbar.length > 0 && (hasAdd || hasEdit || hasView) && <Divider />}
             {hostToolbar.map((item) => "items" in item ? (
               <DropdownMenu.Root key={item.id}>
                 <DropdownMenu.Trigger asChild>

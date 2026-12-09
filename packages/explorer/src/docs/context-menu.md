@@ -4,7 +4,7 @@
 
 `getContextMenuItems` で、ファイル・フォルダ・一覧の空白に条件付きのメニューを追加できます。ファイル・フォルダでは「削除」の直前に、削除が非表示の場合や一覧の空白では既存項目の後に区切って表示します。一覧の空白では、`placement: "create"` を付けた項目を[「新しいフォルダ」の直後に並べられます](#create-placement)。`ui={{ contextMenu: false }}` は追加項目も非表示にします。
 
-ヘッダーにボタンやメニュー項目を追加する場合は [`getHeaderItems`](./header-items.md) を使います。処理の書き方と実行モードはこのページと共通です。
+ヘッダーにボタンやメニュー項目を追加する場合は [`getHeaderItems`](./header-items.md) を使います。「外部サービスから追加」のような取り込み元を、ヘッダーの「ファイルを追加」・空白の右クリックメニュー・空のフォルダの「追加」に揃えて表示する場合は [`getAddItems`](./add-items.md) を使います。処理の書き方と実行モードはこのページと共通です。
 
 遅延読み込みの標準項目「配下を読み込む」だけを隠す場合は `ui={{ loadFolderAction: false }}` を指定します。一覧・ツリーの右クリック、行の「…」、一覧の空白に共通で適用し、ほかの標準項目や追加項目は維持します。通常の自動読み込みと公開 `loadFolder()` は引き続き使えます。[遅延読み込みの表示設定](./folder-loading.md#load-folder-action)を参照してください。
 
@@ -67,6 +67,20 @@ const getContextMenuItems: ExplorerContextMenuProvider = context => {
 | `"create"` | 「新しいフォルダ」の直後（作成グループ）に表示 | 省略時と同じ位置に表示 |
 
 `features.createFile` / `createFolder` を無効にして標準の作成項目を隠していても、`placement: "create"` の項目は同じ位置に表示します。ほかの値を指定した場合は、その回の追加項目をすべて表示せずエラーを通知します。
+
+<a id="add-items-placement"></a>
+
+### 空白のメニューの並び
+
+一覧の空白のメニューは、次の順に並びます。`getContextMenuItems` と [`getAddItems`](./add-items.md) を併用しても、それぞれの位置は変わりません。
+
+| グループ | 項目 |
+| --- | --- |
+| 作成 | 「新しいファイル」「新しいフォルダ」、`getContextMenuItems` の `placement: "create"` の項目 |
+| アップロード | 「ファイルをアップロード」「フォルダをアップロード」、`getAddItems` の項目（行の右端に補助ボタン） |
+| そのほか | 「貼り付け」、「配下を読み込む」、リンクフォルダの中の「最新の状態に更新」、`getContextMenuItems` の `placement` を省略した項目 |
+
+`getAddItems` の項目は、アップロードの機能を無効にして標準の2項目が隠れていても、同じ位置に表示します。検索結果・お気に入り・最近更新した項目の一覧では表示しません。
 
 <a id="linked-documents"></a>
 
@@ -151,7 +165,7 @@ const save: ExplorerSaveHandler = async payload => {
 | `confirm` | データ変更を許可 | 結果の説明と反映先を確認してから反映。キャンセルでは反映しない |
 | `reject-if-changed` | データ変更を許可 | 処理開始後に下書きが変更されていれば反映せず、再実行を案内 |
 
-最終反映中はどのモードでも変更を一時的に禁止します。同じワークスペースで並行して実行できる追加メニューは1件です。操作対象はメニューを開いた時に固定し、途中の選択変更やフォルダ移動で反映先を変えません。対象のファイルやフォルダがなくなれば反映しません。
+最終反映中はどのモードでも変更を一時的に禁止します。同じワークスペースで並行して実行できる追加メニューは1件です。ヘッダーの追加項目と、「追加」の項目・補助ボタンも同じ1件に数えます。操作対象はメニューを開いた時に固定し、途中の選択変更やフォルダ移動で反映先を変えません。対象のファイルやフォルダがなくなれば反映しません。
 
 `confirm` は開始時のIDを保った対象へ反映します。処理中に対象が移動・名前変更されてもIDで追跡します。説明には `description` で元のパスと反映内容を明示してください。確認中に対象が削除された場合も反映直前に再検証します。保存・再読み込み・破棄で編集セッションが終了した場合や、実行元のビューを閉じた場合は処理をキャンセルします。
 
@@ -199,6 +213,6 @@ return { change: { type: "action", action: {
 
 フッターに処理中の表示とキャンセル操作を出します。確認ダイアログは表示領域中央に表示し、Escape・背景クリックでも取り消せます。処理中のキャンセル、ビューの終了、成功・失敗で `signal` をabortし、遅れて完了した処理は反映しません。通信には `signal` を渡し、親のダイアログもabort時に閉じてください。
 
-`onEvent` には `type: "context-menu"` と `status: "start" | "confirmation-required" | "success" | "cancelled" | "error"`、`requestId`、`itemId`、`label`、必要に応じて `message` を通知します。[ヘッダーの追加項目](./header-items.md)から実行した場合は `source: "header"` が付きます。反映に伴う通常の `change`、`upload`、`edit-mode` イベントも発火します。
+`onEvent` には `type: "context-menu"` と `status: "start" | "confirmation-required" | "success" | "cancelled" | "error"`、`requestId`、`itemId`、`label`、必要に応じて `message` を通知します。[ヘッダーの追加項目](./header-items.md)から実行した場合は `source: "header"` が付きます。[「追加」の項目](./add-items.md#表示設定イベントとの関係)から実行した場合は、場所を表す `source`（`"header"` / `"context-menu"` / `"empty-state"`）と、押した部品を表す `part`（`"item"` / `"action"`）が付きます。`getContextMenuItems` の項目には、どちらも付きません。反映に伴う通常の `change`、`upload`、`edit-mode` イベントも発火します。
 
 ここでのロックはクライアントのワークスペース内に限ります。別ユーザーによるDB更新は、親の `onEditRequest` と保存時の競合検証で管理します。

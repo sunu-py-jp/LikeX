@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, Eraser, FileText, FolderSymlink, Presentation, Share2, Sheet } from "lucide-react";
+import { CloudDownload, Download, Eraser, FileText, FolderSymlink, Presentation, Share2, Sheet } from "lucide-react";
 import Explorer, {
-  type ExplorerContextMenuItem, type ExplorerContextMenuProvider, type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
+  type ExplorerAddItemProvider, type ExplorerContextMenuItem, type ExplorerContextMenuProvider, type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
   type ExplorerHandle, type ExplorerHeaderItemProvider, type ExplorerItemInfo, type ExplorerLinkedFoldersOptions, type ExplorerSaveHandler,
 } from "@likex/explorer";
 import { createLinkedFolderSource, linkedLibraries, type LinkedLibrary } from "./demo/linked-folder-source";
@@ -26,6 +26,14 @@ const providers = {
 } as const;
 type Provider = keyof typeof providers;
 type PickRequest = { heading: string; note: string; choices: readonly Readonly<{ value: string; label: string }>[]; container: HTMLElement | null; resolve(value: string | null): void };
+
+/** Files the demo pretends an external storage service holds. A real host lists them through its own API. */
+const externalFiles = [
+  { name: "契約書_最終版.txt", body: "外部サービスから取り込んだ契約書（デモ）\n" },
+  { name: "見積条件.md", body: "# 見積条件\n\n- 支払い: 月末締め翌月末払い\n" },
+  { name: "担当者一覧.csv", body: "氏名,部署\n山田,営業\n佐藤,開発\n" },
+] as const;
+const addSourceLabels = { header: "ヘッダー", "context-menu": "右クリック", "empty-state": "空のフォルダ" } as const;
 
 const linkedOperationLabels = { createFile: "ファイルの作成", createFolder: "フォルダの作成", upload: "アップロード", rename: "名前の変更", delete: "削除", move: "移動", copy: "コピー" } as const;
 const linkedStatusLabels = { success: "完了", error: "失敗", cancelled: "キャンセル" } as const;
@@ -144,7 +152,32 @@ export default function ExplorerHostDemo() {
     return [...items, link];
   }, [choose]);
 
-  // ---- 3. Drops from this page's own elements ----
+  // ---- 3. Another way to add: beside the uploads of the header, the empty-space menu and an empty folder ----
+  const [connected, setConnected] = useState(false);
+  const getAddItems = useCallback<ExplorerAddItemProvider>(context => {
+    // What is inside a link belongs to its source: the demo's import is not offered there.
+    const opened = context.getEntries().find(entry => entry.id === context.parentId);
+    if (context.readOnly || opened?.linked || opened?.linkId) return [];
+    return [{
+      id: "import-external",
+      label: "外部サービスから追加",
+      icon: <CloudDownload />,
+      // Shown but not pressable until the account is connected; the side action starts that.
+      disabled: !connected,
+      title: connected ? undefined : "外部サービスと連携すると使えます",
+      async onSelect(captured, { signal }) {
+        const name = await choose({ heading: "外部サービスのファイルを選択", note: "親アプリが用意する画面です。選んだファイルを、保存前の下書きへ追加します。",
+          choices: externalFiles.map(file => ({ value: file.name, label: file.name })), container: captured.container }, signal);
+        const file = externalFiles.find(item => item.name === name);
+        if (!file) throw new DOMException("追加をキャンセルしました", "AbortError");
+        return { change: { type: "upload", parentId: captured.parentId, files: [new File([file.body], file.name, { type: "text/plain" })] } };
+      },
+      action: connected ? undefined : { label: "連携", title: "外部サービスのアカウントを連携します（デモ）",
+        onSelect() { setConnected(true); explorerRef.current?.notify({ kind: "success", message: "外部サービスと連携しました（デモ）" }); } },
+    }];
+  }, [choose, connected]);
+
+  // ---- 4. Drops from this page's own elements ----
   const [externalDrop] = useState<ExplorerExternalDropOptions>(() => ({
     types: [ATTACHMENT],
     async onDrop(context, { signal }) {
@@ -192,8 +225,10 @@ export default function ExplorerHostDemo() {
     return body;
   }, [source]);
   const onEvent = useCallback<ExplorerEventHandler>(event => {
-    if (event.type === "context-menu" && event.status !== "start")
-      record(`イベント: ${event.source === "header" ? "ヘッダー" : "右クリック"}「${event.label}」${event.status}`);
+    // An addition tells where it was pressed and whether it was the row or its side action.
+    if (event.type === "context-menu" && event.status !== "start") record(event.part
+      ? `イベント: ${addSourceLabels[event.source ?? "header"]}の追加項目「${event.label}」${event.part === "action" ? "（補助ボタン）" : ""}${event.status}`
+      : `イベント: ${event.source === "header" ? "ヘッダー" : "右クリック"}「${event.label}」${event.status}`);
     if (event.type === "folder-load" && event.linkId && event.status === "success") record(`リンク先から取得: ${event.path}`);
     if (event.type === "linked-operation" && event.status !== "start")
       record(`リンク先で${linkedOperationLabels[event.operation]}: ${linkedStatusLabels[event.status]}${event.message ? `（${event.message}）` : ""}`);
@@ -201,10 +236,10 @@ export default function ExplorerHostDemo() {
 
   return <div className="host-demo">
     <header className="host-demo-header"><span>LikeX Playground</span><h1>親アプリの機能を組み込む</h1>
-      <p>ヘッダーのボタン、空白を右クリックした時の作成メニュー、親アプリの要素からのドラッグ、別の保存先へのリンクフォルダを、利用側のコードで追加した例です。</p></header>
+      <p>ヘッダーのボタン、空白を右クリックした時の作成メニュー、標準の「追加」に並ぶ取り込み元、親アプリの要素からのドラッグ、別の保存先へのリンクフォルダを、利用側のコードで追加した例です。</p></header>
     <div className="host-demo-workspace">
       <main className="host-demo-main"><Explorer ref={explorerRef} initialEntries={initial.entries} onSave={save} readFile={readFile}
-        linkedFolders={linkedFolders} getHeaderItems={getHeaderItems} getContextMenuItems={getContextMenuItems} externalDrop={externalDrop} onEvent={onEvent}
+        linkedFolders={linkedFolders} getHeaderItems={getHeaderItems} getContextMenuItems={getContextMenuItems} getAddItems={getAddItems} externalDrop={externalDrop} onEvent={onEvent}
         upload={{ allowedExtensions: [".txt", ".md", ".csv", ".xlsx", ".docx", ".pptx"] }}
         features={{ favorites: false }} view={{ defaultMode: "details" }} rootLabel="案件ファイル" colorMode="light"
         aria-label="親アプリの機能を組み込んだエクスプローラー" /></main>
@@ -218,6 +253,10 @@ export default function ExplorerHostDemo() {
           <li>一覧の空白を右クリックし、「スプレッドシートを追加」を選びます。</li>
           <li>「保存」を押すと、追加した項目の属性が親へ渡り、本体を取得した扱いになります。</li>
         </ol></section>
+        <section><h2>外部サービスから追加</h2>
+          <p>ヘッダーの「ファイルを追加」、一覧の空白の右クリック、空のフォルダ（「案件」など）の「追加」に、同じ項目が並びます。連携するまで項目は無効で、右端の「連携」だけ押せます。</p>
+          <label className="host-demo-toggle"><input type="checkbox" checked={connected} onChange={event => setConnected(event.target.checked)} />
+            <span>外部サービスと連携済み</span></label></section>
         <section><h2>リンクフォルダ</h2>
           <p>「{linkedLibraries.sales}」はSharePointのフォルダへのリンクです（デモの保存先はメモリ上）。開いたときに中身を親アプリから取得します。中身は一覧にも保存データにも入りません。</p>
           <label className="host-demo-toggle"><input type="checkbox" checked={linkedWritable} onChange={event => setLinkedWritable(event.target.checked)} />

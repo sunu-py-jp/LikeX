@@ -18,12 +18,21 @@ import type { ExplorerEditIntent } from "../model/edit-session";
 import { normalizeEntryAttributes } from "../model/attributes";
 import { resolveExplorerHeaderItems, type ExplorerHeaderAction, type ExplorerHeaderItemContext,
   type ExplorerHeaderItemProvider, type ExplorerResolvedHeaderItems } from "../model/header-items";
+import { describeExplorerAddItemAction, resolveExplorerAddItems, type ExplorerAddItem, type ExplorerAddItemContext,
+  type ExplorerAddItemPart, type ExplorerAddItemProvider, type ExplorerAddItemSource } from "../model/add-items";
 
 type Options = {
   workspace: ExplorerWorkspace;
   options: ResolvedExplorerOptions;
   provider?: ExplorerContextMenuProvider;
   headerProvider?: ExplorerHeaderItemProvider;
+  /** The host's provider of additions, in an object that is new on each of the host's renders: drawn additions are
+   * asked for again then, because the host may answer from state that changed without passing another function. */
+  addSource?: Readonly<{ provider: ExplorerAddItemProvider }>;
+  /** The folder that additions go to, or null where the list has none: favorites, recent, a search, a folder still being imported. */
+  addTarget: string | null;
+  /** The empty-folder message is on screen; its add button is drawn all the time, like the header's. */
+  emptyFolder: boolean;
   mode?: ContextMenuExecutionMode;
   readFile?: ExplorerFileReader;
   windowId: string;
@@ -43,6 +52,19 @@ export type ExplorerHeaderMenu = ExplorerResolvedHeaderItems & Readonly<{
   context: ExplorerContextMenuContext;
   headerContext: ExplorerHeaderItemContext;
 }>;
+
+/** Host additions with the folder and view they were resolved for. `context` is what the shared executor validates against. */
+export type ExplorerAddMenu = Readonly<{
+  items: readonly ExplorerAddItem[];
+  context: ExplorerContextMenuContext;
+  addContext: ExplorerAddItemContext;
+}>;
+
+/** Whose item is running. One custom action runs at a time, so this decides its display gate, its events and its completion message. */
+type Origin = Readonly<{ provider: "context-menu" | "header" }> |
+  Readonly<{ provider: "add"; source: ExplorerAddItemSource; part: ExplorerAddItemPart }>;
+/** Items of the context menu end when it is hidden; those of the header and of the empty folder do not depend on it. */
+const fromContextMenu = (origin: Origin) => origin.provider === "context-menu" || (origin.provider === "add" && origin.source === "context-menu");
 
 type ViewDescription = Omit<ExplorerContextMenuContext, "target" | "container">;
 
@@ -73,6 +95,35 @@ function describeView(latest: Pick<Options, "readFile" | "location" | "tabId" | 
   } };
 }
 
+/** The element is looked up when a handler asks for it; it does not exist during the first render. */
+function withContainer<T extends object>(value: T, container: { current: HTMLElement | null }) {
+  return Object.freeze(Object.defineProperty(value, "container",
+    { enumerable: true, get: () => container.current })) as T & { readonly container: HTMLElement | null };
+}
+
+/** Ask the host for the additions of one place. Throws what the host's list is refused for. */
+function resolveAddMenu(latest: Pick<Options, "addSource" | "readFile" | "location" | "tabId" | "windowId" | "options" | "container">,
+  entries: readonly ExplorerEntry[], parentId: string, source: ExplorerAddItemSource, assertReadable: (id: string) => void): ExplorerAddMenu {
+  const { view } = describeView(latest, entries, [], assertReadable);
+  const { selectedEntries: _selection, ...shared } = view;
+  void _selection;
+  const addContext: ExplorerAddItemContext = withContainer({ ...shared, source, parentId }, latest.container);
+  const context: ExplorerContextMenuContext = withContainer({ ...view,
+    target: Object.freeze({ kind: "background" as const, parentId }) }, latest.container);
+  return Object.freeze({ items: resolveExplorerAddItems(latest.addSource?.provider, addContext), context, addContext });
+}
+
+/** For the places that draw their additions all the time: a refused list is reported after the render, not thrown into it. */
+function drawAddMenu(latest: Parameters<typeof resolveAddMenu>[0], entries: readonly ExplorerEntry[], parentId: string | null,
+  source: ExplorerAddItemSource, assertReadable: (id: string) => void): ExplorerAddMenu | Readonly<{ error: string }> | null {
+  if (!latest.addSource || parentId === null) return null;
+  try {
+    return resolveAddMenu(latest, entries, parentId, source, assertReadable);
+  } catch (error) {
+    return Object.freeze({ error: error instanceof Error ? error.message : "追加項目を表示できませんでした" });
+  }
+}
+
 function cloneChange(change: ExplorerContextMenuChange): ExplorerContextMenuChange {
   if (change?.type === "upload") return Object.freeze({ ...change, files: Object.freeze([...change.files]) });
   if (change?.type === "action") return Object.freeze({ type: "action", action: Object.freeze({
@@ -88,10 +139,9 @@ export function useExplorerContextMenu(options: Options) {
   const current = useRef(options);
   useInsertionEffect(() => { current.current = options; }, [options]);
   const mounted = useRef(true);
-  // One custom action runs at a time, so its origin decides which display setting gates it.
-  const origin = useRef<"menu" | "header">("menu");
-  /** Whether the running header item returned a change for the Explorer to apply. */
-  const headerChange = useRef(false);
+  const origin = useRef<Origin>({ provider: "context-menu" });
+  /** Whether the running header item or addition returned a change for the Explorer to apply. */
+  const returnedChange = useRef(false);
   const cancelCurrent = useRef<() => void>(() => {});
   // Checked when a host item reads a file, before and after the read: the view may have closed
   // and the entry's permissions may have changed since the item received its context.
@@ -109,7 +159,7 @@ export function useExplorerContextMenu(options: Options) {
   // eslint-disable-next-line react-hooks/refs
   const [executor] = useState(() => createContextMenuExecutor<ExplorerContextMenuContext, ExplorerContextMenuChange>({
     getRevision: () => current.current.workspace.draft.getEntries(),
-    canRun: () => mounted.current && (origin.current === "header" || current.current.options.ui.contextMenu),
+    canRun: () => mounted.current && (!fromContextMenu(origin.current) || current.current.options.ui.contextMenu),
     prepareChange: cloneChange,
     validateTarget: (context, change) => validateExplorerContextMenuTarget(context, change, current.current.workspace.draft.getEntries()),
     apply: async (change, context, operation, guard) => {
@@ -117,7 +167,7 @@ export function useExplorerContextMenu(options: Options) {
       const check = () => {
         if (!active()) throw new Error("処理中にデータが変更されたため、結果を反映できません。再実行してください");
         const latest = current.current;
-        if ((origin.current !== "header" && !latest.options.ui.contextMenu) || latest.options.readOnly)
+        if ((fromContextMenu(origin.current) && !latest.options.ui.contextMenu) || latest.options.readOnly)
           throw new Error("読み取り専用のため変更できません");
         if (change.type === "upload") {
           const hasFolders = change.files.some(file => !!file.webkitRelativePath);
@@ -179,15 +229,17 @@ export function useExplorerContextMenu(options: Options) {
       if (mounted.current) setState(next);
     },
     onEvent: event => {
-      current.current.emitEvent(origin.current === "header" ? { ...event, source: "header" } : event);
+      const from = origin.current;
+      current.current.emitEvent(from.provider === "add" ? { ...event, source: from.source, part: from.part }
+        : from.provider === "header" ? { ...event, source: "header" } : event);
       if (event.status === "error") current.current.notify("error", event.message ?? "メニューの処理に失敗しました");
-      // A header button that only opened the host's own screen changed nothing here to confirm.
-      else if (event.status === "success" && !(origin.current === "header" && !headerChange.current))
+      // A header button or an addition that only opened the host's own screen changed nothing here to confirm.
+      else if (event.status === "success" && (from.provider === "context-menu" || returnedChange.current))
         current.current.notify("success", "処理が完了しました");
     },
   }));
   useInsertionEffect(() => { cancelCurrent.current = () => executor.cancel(); }, [executor]);
-  const enabled = !!options.provider || !!options.headerProvider;
+  const enabled = !!options.provider || !!options.headerProvider || !!options.addSource;
   useLayoutEffect(() => {
     mounted.current = true;
     const cancel = () => executor.cancel();
@@ -203,7 +255,7 @@ export function useExplorerContextMenu(options: Options) {
   const editRevision = options.workspace.draft.editRevision;
   useLayoutEffect(() => { executor.cancel(); }, [executor, editRevision, options.options.readOnly]);
   // Hiding the context menu ends its own actions; a header item does not depend on that setting.
-  useLayoutEffect(() => { if (origin.current !== "header") executor.cancel(); }, [executor, options.options.ui.contextMenu]);
+  useLayoutEffect(() => { if (fromContextMenu(origin.current)) executor.cancel(); }, [executor, options.options.ui.contextMenu]);
 
   function getMenu(entry?: ExplorerEntry, selection?: readonly string[]): ExplorerCustomMenu | null {
     const latest = current.current;
@@ -231,7 +283,7 @@ export function useExplorerContextMenu(options: Options) {
     const latest = current.current;
     if (!mounted.current || item.disabled || !latest.options.ui.contextMenu ||
       !latest.workspace.draft.beginContextMenuOperation(owner, (latest.mode ?? "block") === "block")) return;
-    if (executor.getState().phase === "idle") origin.current = "menu";
+    if (executor.getState().phase === "idle") origin.current = { provider: "context-menu" };
     try {
       await executor.run(item, menu.context, latest.mode ?? "block");
     } finally {
@@ -245,12 +297,9 @@ export function useExplorerContextMenu(options: Options) {
   const header = useMemo<ExplorerHeaderMenu | Readonly<{ error: string }> | null>(() => {
     if (!headerProvider) return null;
     const { view } = describeView({ readFile, location, tabId, windowId, options: policy }, entries, selected, assertReadable);
-    // The element is looked up when a handler asks for it; it does not exist during the first render.
-    const withContainer = <T extends object>(value: T) => Object.freeze(Object.defineProperty(value, "container",
-      { enumerable: true, get: () => container.current })) as T & { readonly container: HTMLElement | null };
-    const headerContext: ExplorerHeaderItemContext = withContainer({ ...view });
+    const headerContext: ExplorerHeaderItemContext = withContainer({ ...view }, container);
     const context: ExplorerContextMenuContext = withContainer({ ...view,
-      target: Object.freeze({ kind: "background" as const, parentId: location.kind === "folder" ? location.id : null }) });
+      target: Object.freeze({ kind: "background" as const, parentId: location.kind === "folder" ? location.id : null }) }, container);
     try {
       return Object.freeze({ ...resolveExplorerHeaderItems(headerProvider, headerContext), context, headerContext });
     } catch (error) {
@@ -267,13 +316,67 @@ export function useExplorerContextMenu(options: Options) {
     const latest = current.current, mode = latest.mode ?? "block";
     if (!mounted.current || item.disabled || executor.getState().phase !== "idle" ||
       !latest.workspace.draft.beginContextMenuOperation(owner, mode === "block")) return;
-    origin.current = "header";
-    headerChange.current = false;
+    origin.current = { provider: "header" };
+    returnedChange.current = false;
     try {
       await executor.run({ id: item.id, label: item.label,
         async onSelect(_context, operation) {
           const result = await item.onSelect(menu.headerContext, operation);
-          headerChange.current = !!result;
+          returnedChange.current = !!result;
+          return result;
+        } }, menu.context, mode);
+    } finally {
+      if (executor.getState().phase === "idle") latest.workspace.draft.endContextMenuOperation(owner);
+    }
+  }
+
+  // Additions are drawn all the time in the header and in an empty folder, so those two are resolved with the
+  // render; the empty-space menu asks when it opens. Each place asks for itself: the host is told which one it is.
+  const { addSource, addTarget, emptyFolder } = options;
+  const headerAdd = useMemo(() => drawAddMenu({ addSource, readFile, location, tabId, windowId, options: policy, container },
+    entries, addTarget, "header", assertReadable),
+  [addSource, addTarget, entries, location, tabId, windowId, policy, readFile, container, assertReadable]);
+  const emptyAdd = useMemo(() => emptyFolder ? drawAddMenu({ addSource, readFile, location, tabId, windowId, options: policy, container },
+    entries, addTarget, "empty-state", assertReadable) : null,
+  [emptyFolder, addSource, addTarget, entries, location, tabId, windowId, policy, readFile, container, assertReadable]);
+  const addError = (headerAdd && "error" in headerAdd ? headerAdd.error : null) ?? (emptyAdd && "error" in emptyAdd ? emptyAdd.error : null);
+  const reportedAddError = useRef<string | null>(null);
+  useEffect(() => {
+    if (addError && reportedAddError.current !== addError) current.current.notify("error", addError);
+    reportedAddError.current = addError;
+  }, [addError]);
+  function getAddMenu(): ExplorerAddMenu | null {
+    const latest = current.current;
+    if (!latest.addSource || latest.addTarget === null || !latest.options.ui.contextMenu) return null;
+    try {
+      return resolveAddMenu(latest, latest.workspace.draft.getEntries(), latest.addTarget, "context-menu", assertReadable);
+    } catch (error) {
+      latest.notify("error", error instanceof Error ? error.message : "追加項目を表示できませんでした");
+      return null;
+    }
+  }
+  /** Run an addition, or the side action of its row. The side action is the host's own business and never returns a change. */
+  async function runAdd(menu: ExplorerAddMenu, item: ExplorerAddItem, part: ExplorerAddItemPart) {
+    const latest = current.current, mode = latest.mode ?? "block", { source, parentId } = menu.addContext;
+    // The side action stays available while the host disables the addition itself. The Explorer's own lock covers both.
+    if (!mounted.current || (part === "item" ? item.disabled : !item.action) || latest.options.readOnly ||
+      (source === "context-menu" && !latest.options.ui.contextMenu) || executor.getState().phase !== "idle") return;
+    try {
+      // The row was drawn or its menu opened earlier; the folder is asked again when the row is pressed.
+      latest.workspace.draft.assertEntryPermissions([{ id: parentId, operation: "upload" }]);
+    } catch (error) {
+      latest.notify("error", error instanceof Error ? error.message : "操作の許可を確認できません");
+      return;
+    }
+    if (!latest.workspace.draft.beginContextMenuOperation(owner, mode === "block")) return;
+    origin.current = { provider: "add", source, part };
+    returnedChange.current = false;
+    try {
+      await executor.run({ id: item.id, label: part === "item" ? item.label : describeExplorerAddItemAction(item),
+        async onSelect(_context, operation) {
+          if (part === "action") { await item.action?.onSelect(menu.addContext, operation); return; }
+          const result = await item.onSelect(menu.addContext, operation);
+          returnedChange.current = !!result;
           return result;
         } }, menu.context, mode);
     } finally {
@@ -281,5 +384,7 @@ export function useExplorerContextMenu(options: Options) {
     }
   }
   return { state, getMenu, run, header: header && !("error" in header) ? header : null, runHeader,
+    headerAdd: headerAdd && !("error" in headerAdd) ? headerAdd : null,
+    emptyAdd: emptyAdd && !("error" in emptyAdd) ? emptyAdd : null, getAddMenu, runAdd,
     confirm: () => executor.confirm(), cancel: () => executor.cancel() };
 }

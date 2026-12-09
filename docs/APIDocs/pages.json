@@ -993,6 +993,11 @@
         "id": "contextと戻り値",
         "title": "contextと戻り値",
         "depth": 2
+      },
+      {
+        "id": "標準の追加ボタンと親の追加項目",
+        "title": "標準の「追加」ボタンと親の追加項目",
+        "depth": 2
       }
     ]
   },
@@ -1536,6 +1541,11 @@
         "depth": 2
       },
       {
+        "id": "空白のメニューの並び",
+        "title": "空白のメニューの並び",
+        "depth": 3
+      },
+      {
         "id": "例-googleスプレッドシートを追加し保存時にexcelとして取り込む",
         "title": "例: Googleスプレッドシートを追加し、保存時にExcelとして取り込む",
         "depth": 3
@@ -1594,6 +1604,72 @@
       {
         "id": "押した時の処理と下書きへの反映",
         "title": "押した時の処理と下書きへの反映",
+        "depth": 2
+      },
+      {
+        "id": "自動で無効になる場合",
+        "title": "自動で無効になる場合",
+        "depth": 2
+      },
+      {
+        "id": "表示設定イベントとの関係",
+        "title": "表示設定・イベントとの関係",
+        "depth": 2
+      }
+    ]
+  },
+  {
+    "id": "explorer/add-items",
+    "title": "「追加」への取り込み元",
+    "component": "explorer",
+    "section": "親アプリとの連携",
+    "output": "explorer/add-items/index.html",
+    "sources": [
+      "packages/explorer/src/docs/add-items.md"
+    ],
+    "keywords": [
+      "getAddItems",
+      "ExplorerAddItemProvider",
+      "ExplorerAddItem",
+      "ExplorerAddItemAction",
+      "ExplorerAddItemContext",
+      "ExplorerAddItemSource",
+      "ExplorerAddItemPart",
+      "empty-state",
+      "ファイルを追加",
+      "外部サービスから追加",
+      "連携",
+      "補助ボタン"
+    ],
+    "headings": [
+      {
+        "id": "項目の指定",
+        "title": "項目の指定",
+        "depth": 2
+      },
+      {
+        "id": "補助ボタン",
+        "title": "補助ボタン",
+        "depth": 3
+      },
+      {
+        "id": "呼び出すタイミング",
+        "title": "呼び出すタイミング",
+        "depth": 2
+      },
+      {
+        "id": "contextの情報",
+        "title": "contextの情報",
+        "depth": 2
+      },
+      {
+        "id": "押した時の処理と下書きへの反映",
+        "title": "押した時の処理と下書きへの反映",
+        "depth": 2
+      },
+      {
+        "id": "アップロードを無効にしている場合",
+        "title": "アップロードを無効にしている場合",
         "depth": 2
       },
       {
