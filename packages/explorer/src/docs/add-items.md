@@ -125,7 +125,15 @@ IDの重複、空の `label`、`onSelect` の欠落など指定に誤りがあ�
 
 右クリックメニューでは、「ファイルをアップロード」「フォルダをアップロード」がなくても、同じ位置に追加項目を表示します。
 
-両方が無効な場合、返した変更のうち `type: "upload"` は[反映できません](#押した時の処理と下書きへの反映)。外部の文書を指す項目を [`createFile` と `attributes`](./context-menu.md#linked-documents) で置くか、親側で取り込みを完結させて `onRefresh` などで一覧を更新する使い方になります。
+アップロードを無効にすると、ファイルを取り込む追加項目も使えません。`type: "upload"` の変更は、標準のアップロードと同じ機能設定で判定し、ハンドラーの完了後に[反映を拒否](#押した時の処理と下書きへの反映)してエラーを通知します。利用者が取り込むファイルを選び終えてから拒否されないよう、ファイルを返す項目は `context.features` を見て返さないか、`disabled` にしてください。
+
+```tsx
+const getAddItems: ExplorerAddItemProvider = context =>
+  // アップロードが無効なら、ファイルを取り込む項目も出しません。
+  context.features.uploadFiles ? [importFromExternalService] : [];
+```
+
+ファイルを返さない項目は、アップロードが無効でも使えます。親アプリの画面を開くだけの項目や、外部の文書を指す項目を [`createFile` と `attributes`](./context-menu.md#linked-documents) で置く項目（`features.createFile` が必要）が該当します。
 
 アップロードが無効で追加項目だけがある場合、検索結果やお気に入りなど追加先のない一覧では、ヘッダーの「追加」も表示しません。
 

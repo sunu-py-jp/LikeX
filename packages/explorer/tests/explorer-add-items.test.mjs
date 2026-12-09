@@ -221,6 +221,31 @@ test('additions stay in all three places when the built-in uploads are turned of
   assert.deepEqual(await only.rows('context-menu'), ADDITIONS);
 });
 
+test('with the uploads turned off, an addition that returns files is refused like any other upload', async t => {
+  const seen = [];
+  const view = await mount(t, { initialEntries: [], features: { uploadFiles: false, uploadFolders: false },
+    getAddItems: context => {
+      // The host is told, and can switch its own import off together with the uploads.
+      seen.push(context.features.uploadFiles || context.features.uploadFolders);
+      return [{ id: 'import', label: '外部サービスから追加',
+        onSelect: () => ({ change: { type: 'upload', parentId: context.parentId, files: [new File(['外部'], '取り込み.txt', { type: 'text/plain' })] } }) }];
+    } });
+  for (const name of PLACES) {
+    await view.open(name);
+    await view.press(name, view.item(name, 'import'));
+    assert.deepEqual(view.menuEvents().at(-1), ['import', 'error', name, 'item'], name);
+  }
+  assert.deepEqual(view.api.getEntries(), []);
+  assert.match(view.text(), /このアップロード操作は無効になっています/);
+  assert.ok(seen.length && seen.every(enabled => enabled === false));
+  // The same addition is applied once the uploads are on.
+  await view.update({ features: {} });
+  await view.open('header');
+  await view.press('header', view.item('header', 'import'));
+  assert.deepEqual(view.menuEvents().at(-1), ['import', 'success', 'header', 'item']);
+  assert.deepEqual(view.api.getEntries().map(item => item.name), ['取り込み.txt']);
+});
+
 test('a side action is a menu item of its own that stays pressable beside a disabled row', async t => {
   const calls = [];
   const view = await mount(t, { initialEntries: [], getAddItems: context => [{ id: 'external', label: '外部サービスから追加', disabled: true,
