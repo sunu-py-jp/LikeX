@@ -15,7 +15,7 @@ import { useMenuActionHandoff } from "./use-menu-action-handoff";
 const actionClass = "lxe:inline-flex lxe:shrink-0 lxe:cursor-default lxe:select-none lxe:items-center lxe:justify-center lxe:rounded lxe:bg-[var(--explorer-accent)] lxe:px-2.5 lxe:py-1 lxe:text-xs lxe:font-medium lxe:text-[var(--explorer-accent-foreground)] lxe:outline-none lxe:data-[highlighted]:brightness-95 lxe:data-[highlighted]:ring-2 lxe:data-[highlighted]:ring-[var(--explorer-accent)] lxe:data-[highlighted]:ring-offset-1 lxe:data-[highlighted]:ring-offset-[var(--explorer-background)] lxe:data-[disabled]:pointer-events-none lxe:data-[disabled]:opacity-40";
 
 /** The Explorer's own lock on additions, the same as for the built-in uploads. It covers the side actions too. */
-export function useExplorerAddItemsLocked(refusedUpload?: string) {
+export function useExplorerAddItemsLocked(refusedUpload: string | undefined) {
   const { readOnly, busy, customContextMenuBusy } = useExplorerFields("readOnly", "busy", "customContextMenuBusy");
   return readOnly || busy || customContextMenuBusy || !!refusedUpload;
 }

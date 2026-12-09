@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, FolderOpen, FolderPlus, Loader2, Search, Upload } from "lucide-react";
+import { ChevronDown, FolderOpen, FolderPlus, Loader2, Plus, Search, Upload } from "lucide-react";
 import type { ExplorerEmptyStateRenderContext, ExplorerEmptyStateRenderer } from "../props";
 import { useExplorerFields } from "../state/explorer-context";
+import { useExplorerOperationDenials } from "../state/use-explorer-operation-denials";
 import { buttonClass } from "./explorer-controls";
 import { ExplorerAddDropdown, useExplorerAddItemsLocked } from "./explorer-add-items";
 
@@ -16,14 +17,14 @@ type EmptyStateProps = Omit<ExplorerEmptyStateRenderContext, "defaultContent"> &
 };
 
 /**
- * The add button of an empty folder. Where it offers an upload and the host has additions, it opens the same list
- * as the header's add button; otherwise it stays the single button that starts the first available built-in addition.
+ * The add button of an empty folder. With additions from the host it opens the same list as the header's
+ * add button; without them it stays the single button that starts the first available built-in addition.
  */
 function EmptyFolderAdd({ actions, disabled }: Pick<ExplorerEmptyStateRenderContext, "actions" | "disabled">) {
-  const { emptyStateAddItems } = useExplorerFields("emptyStateAddItems");
-  // The upload actions are left out where the folder refuses them, so nothing is refused once the list is drawn.
-  const locked = useExplorerAddItemsLocked();
-  const menu = (actions.addFiles || actions.addFolders) && emptyStateAddItems?.items.length ? emptyStateAddItems : null;
+  const { emptyStateAddItems, currentParent } = useExplorerFields("emptyStateAddItems", "currentParent");
+  const menu = emptyStateAddItems?.items.length ? emptyStateAddItems : null;
+  const refused = useExplorerOperationDenials({ parent: menu ? currentParent : undefined });
+  const locked = useExplorerAddItemsLocked(refused.upload);
   if (!menu) {
     const add = actions.addFiles ?? actions.addFolders ?? actions.createFolder;
     return add ? <button type="button" className={buttonClass} disabled={disabled} onClick={add}>
@@ -31,9 +32,11 @@ function EmptyFolderAdd({ actions, disabled }: Pick<ExplorerEmptyStateRenderCont
       {actions.addFiles ? "追加" : actions.addFolders ? "フォルダを追加" : "フォルダを作成"}
     </button> : null;
   }
+  const uploads = !!(actions.addFiles || actions.addFolders);
   return <ExplorerAddDropdown chooseFiles={actions.addFiles} chooseFolder={actions.addFolders} menu={menu} locked={locked} align="center">
-    <button type="button" className={buttonClass} data-explorer-add-trigger="" disabled={disabled}>
-      <Upload size={16} />追加<ChevronDown size={12} />
+    {/* Pressable while anything in its list is: the uploads and the additions are locked separately. */}
+    <button type="button" className={buttonClass} data-explorer-add-trigger="" disabled={(!uploads || disabled) && locked} title={refused.upload}>
+      {uploads ? <Upload size={16} /> : <Plus size={16} />}追加<ChevronDown size={12} />
     </button>
   </ExplorerAddDropdown>;
 }

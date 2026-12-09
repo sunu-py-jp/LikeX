@@ -29,8 +29,7 @@ type Options = {
   /** The host's provider of additions, in an object that is new on each of the host's renders: drawn additions are
    * asked for again then, because the host may answer from state that changed without passing another function. */
   addSource?: Readonly<{ provider: ExplorerAddItemProvider }>;
-  /** The folder that additions go to, or null where nothing is added: favorites, recent, a search, a folder still
-   * being imported, and everywhere while the uploads are turned off. */
+  /** The folder that additions go to, or null where the list has none: favorites, recent, a search, a folder still being imported. */
   addTarget: string | null;
   /** The empty-folder message is on screen; its add button is drawn all the time, like the header's. */
   emptyFolder: boolean;
@@ -360,10 +359,7 @@ export function useExplorerContextMenu(options: Options) {
   async function runAdd(menu: ExplorerAddMenu, item: ExplorerAddItem, part: ExplorerAddItemPart) {
     const latest = current.current, mode = latest.mode ?? "block", { source, parentId } = menu.addContext;
     // The side action stays available while the host disables the addition itself. The Explorer's own lock covers both.
-    // A row drawn before the uploads were turned off, which read-only does as well, starts nothing.
-    const { features } = latest.options;
     if (!mounted.current || (part === "item" ? item.disabled : !item.action) || latest.options.readOnly ||
-      !(features.uploadFiles || features.uploadFolders) ||
       (source === "context-menu" && !latest.options.ui.contextMenu) || executor.getState().phase !== "idle") return;
     try {
       // The row was drawn or its menu opened earlier; the folder is asked again when the row is pressed.

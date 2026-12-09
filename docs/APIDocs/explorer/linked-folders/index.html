@@ -58,6 +58,7 @@
     },
   }];
 };</code></pre></div>
+<p>ヘッダーの「ファイルを追加」や空のフォルダの「追加」に並べる場合は、同じ変更を <a href="../add-items/index.html#link-example"><code>getAddItems</code> の項目</a>から返します。アップロードを無効にしていても表示できます。</p>
 <p>同じ変更は <code>ref.execute({ action: &quot;create&quot;, name, parent, linked: true, attributes })</code> と、画面なしの <code>applyAction</code> でも実行できます。<code>linked</code> を指定できるのは <code>create</code> だけです。追加したリンクは保存前でも開けます。保存すると <code>changes.created</code> に <code>linked: true</code> と <code>attributes</code> を持つ項目として届きます。</p>
 <h2 id="中身を取得する">中身を取得する<a class="heading-link" href="#%E4%B8%AD%E8%BA%AB%E3%82%92%E5%8F%96%E5%BE%97%E3%81%99%E3%82%8B" aria-label="この見出しへのリンク">#</a></h2>
 <p><code>linkedFolders.load</code> は、リンクまたはその中のフォルダの<strong>直下の完全な一覧</strong>を返します。</p>

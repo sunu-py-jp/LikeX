@@ -81,6 +81,8 @@ const getContextMenuItems: ExplorerProps["getContextMenuItems"] = context => {
 };
 ```
 
+ヘッダーの「ファイルを追加」や空のフォルダの「追加」に並べる場合は、同じ変更を [`getAddItems` の項目](./add-items.md#link-example)から返します。アップロードを無効にしていても表示できます。
+
 同じ変更は `ref.execute({ action: "create", name, parent, linked: true, attributes })` と、画面なしの `applyAction` でも実行できます。`linked` を指定できるのは `create` だけです。追加したリンクは保存前でも開けます。保存すると `changes.created` に `linked: true` と `attributes` を持つ項目として届きます。
 
 ## 中身を取得する

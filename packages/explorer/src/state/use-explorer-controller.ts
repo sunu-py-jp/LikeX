@@ -98,6 +98,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
   renderEmptyState,
   getContextMenuItems,
   getHeaderItems,
+  getAddItems,
   externalDrop,
   contextMenuExecutionMode,
   search: searchOptions,
@@ -1543,10 +1544,8 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
       download: target => committedCommands.current.download(target),
     });
   }, [workspace.commands, windowId]);
-  // The host's additions sit beside the built-in upload choices and are offered only with them. Favorites, the recent
-  // list, a search and a folder that is still being imported have no folder to add to; with the uploads turned off,
-  // which read-only does as well, there is nothing to add.
-  const addTarget = special || provisionalLocation || query || !(features.uploadFiles || features.uploadFolders) ? null : currentParent;
+  // Favorites, the recent list, a search and a folder that is still being imported have no folder to add to.
+  const addTarget = special || provisionalLocation || query ? null : currentParent;
   // The host's props object is new on each of its renders, so the additions drawn in the header and in an empty
   // folder are asked for again then: the host may answer from state that changed without passing another function.
   const addSource = useMemo(() => hostProps.getAddItems ? { provider: hostProps.getAddItems } : undefined, [hostProps]);
@@ -2056,6 +2055,7 @@ export function useExplorerViewController(hostProps: ExplorerProps, workspace: E
     // A folder that is still being imported has no entry a host item could act on.
     headerItems: provisionalLocation ? null : customMenu.header,
     runHeaderItem: customMenu.runHeader,
+    hasAddItems: !!getAddItems,
     headerAddItems: customMenu.headerAdd,
     emptyStateAddItems: customMenu.emptyAdd,
     getAddMenu: customMenu.getAddMenu,

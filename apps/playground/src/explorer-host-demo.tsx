@@ -155,10 +155,10 @@ export default function ExplorerHostDemo() {
   // ---- 3. Another way to add: beside the uploads of the header, the empty-space menu and an empty folder ----
   const [connected, setConnected] = useState(false);
   const getAddItems = useCallback<ExplorerAddItemProvider>(context => {
-    // The import returns plain files, so it needs the upload of files; the Explorer asks only while some upload is on.
+    // The import returns files, so it is offered only where an upload is: not with the uploads turned off.
     // What is inside a link belongs to its source: the demo's import is not offered there either.
     const opened = context.getEntries().find(entry => entry.id === context.parentId);
-    if (!context.features.uploadFiles || opened?.linked || opened?.linkId) return [];
+    if (context.readOnly || !context.features.uploadFiles || opened?.linked || opened?.linkId) return [];
     return [{
       id: "import-external",
       label: "外部サービスから追加",

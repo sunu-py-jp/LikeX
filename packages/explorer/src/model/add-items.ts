@@ -34,7 +34,7 @@ export type ExplorerAddItem = Readonly<{
   action?: ExplorerAddItemAction;
 }>;
 
-/** Runs synchronously, only where there is a folder to add to and an upload is turned on; keep it cheap and return [] when nothing applies. */
+/** Runs synchronously, only where there is a folder to add to; keep it cheap and return [] when nothing applies. */
 export type ExplorerAddItemProvider = (context: ExplorerAddItemContext) => readonly ExplorerAddItem[];
 
 const invalid = () => new Error("追加項目のID・表示名・処理を正しく指定してください。IDは重複できません");

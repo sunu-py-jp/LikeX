@@ -152,9 +152,8 @@ export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave
    * a handler may return a change, applied like a context-menu result. Not affected by ui.contextMenu. */
   getHeaderItems?: ExplorerHeaderItemProvider;
   /** Offer the host's own ways to add something, beside the built-in uploads: in the header's add button, the
-   * empty-space menu and the empty folder's add button. They go with the uploads: called only where there is a
-   * folder to add to and features.uploadFiles or uploadFolders is on, so never in read-only. A row may carry a
-   * side action that stays pressable while the row itself is disabled. Handlers follow getHeaderItems. */
+   * empty-space menu and the empty folder's add button. Called only where there is a folder to add to. A row may
+   * carry a side action that stays pressable while the row itself is disabled. Handlers follow getHeaderItems. */
   getAddItems?: ExplorerAddItemProvider;
   /** Accept drags started by the host's own elements. The registered DataTransfer types are detected like dragged
    * files; on drop, onDrop turns their data into the files to add. Follows the upload switches and limits. */
