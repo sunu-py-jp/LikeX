@@ -207,38 +207,42 @@ test('the add button of an empty folder becomes a dropdown that still starts the
   assert.deepEqual(await view.rows('header'), ['ファイルを選択', 'フォルダを選択', '|', ...ADDITIONS]);
 });
 
-test('additions stay in all three places when the built-in uploads are turned off', async t => {
-  const view = await mount(t, { initialEntries: [], features: { uploadFiles: false, uploadFolders: false }, getAddItems: provider() });
-  assert.deepEqual(await view.rows('header'), ADDITIONS);
-  assert.deepEqual(await view.rows('empty-state'), ADDITIONS);
-  assert.deepEqual(await view.rows('context-menu'), ['新しいファイル', '新しいフォルダ', '|', ...ADDITIONS, '|', '貼り付け']);
-  assert.equal(textOf(view.place('header').trigger), '追加');
-  assert.equal(textOf(view.place('empty-state').trigger), '追加');
-  assert.equal(view.place('header').trigger.props.disabled, false);
-  // Nothing else to offer: the additions alone keep the empty-space menu.
-  const only = await mount(t, { initialEntries: [], getAddItems: provider(),
-    features: { uploadFiles: false, uploadFolders: false, createFile: false, createFolder: false, copy: false, move: false } });
-  assert.deepEqual(await only.rows('context-menu'), ADDITIONS);
+test('with the uploads turned off there are no additions, and the host is not asked for them', async t => {
+  const calls = [];
+  const view = await mount(t, { initialEntries: [], features: { uploadFiles: false, uploadFolders: false }, getAddItems: provider(calls) });
+  // The three places are as they are without getAddItems.
+  assert.equal(view.place('header'), undefined);
+  assert.equal(view.place('empty-state'), undefined);
+  assert.match(view.text(), /フォルダを作成/);
+  assert.deepEqual(await view.rows('context-menu'), ['新しいファイル', '新しいフォルダ', '|', '貼り付け']);
+  assert.deepEqual(calls, []);
+  // Read-only turns the uploads off as well.
+  await view.update({ features: {}, readOnly: true });
+  for (const name of PLACES) assert.equal(view.place(name), undefined, name);
+  assert.deepEqual(calls, []);
+  await view.update({ readOnly: false });
+  assert.deepEqual(await view.rows('header'), ['ファイルを選択', 'フォルダを選択', '|', ...ADDITIONS]);
+  assert.deepEqual(await view.rows('empty-state'), ['ファイルを選択', 'フォルダを選択', '|', ...ADDITIONS]);
+  // An open list goes with the uploads: nothing of it stays on screen.
+  await view.open('context-menu');
+  await view.update({ features: { uploadFiles: false, uploadFolders: false } });
+  for (const name of ['header', 'empty-state']) assert.equal(view.place(name), undefined, name);
+  assert.deepEqual(rowsOf(view.place('context-menu').content), ['新しいファイル', '新しいフォルダ', '|', '貼り付け']);
 });
 
-test('with the uploads turned off, an addition that returns files is refused like any other upload', async t => {
-  const seen = [];
-  const view = await mount(t, { initialEntries: [], features: { uploadFiles: false, uploadFolders: false },
-    getAddItems: context => {
-      // The host is told, and can switch its own import off together with the uploads.
-      seen.push(context.features.uploadFiles || context.features.uploadFolders);
-      return [{ id: 'import', label: '外部サービスから追加',
-        onSelect: () => ({ change: { type: 'upload', parentId: context.parentId, files: [new File(['外部'], '取り込み.txt', { type: 'text/plain' })] } }) }];
-    } });
-  for (const name of PLACES) {
-    await view.open(name);
-    await view.press(name, view.item(name, 'import'));
-    assert.deepEqual(view.menuEvents().at(-1), ['import', 'error', name, 'item'], name);
-  }
+test('one kind of upload is enough for the additions, and a returned file still needs its own kind', async t => {
+  const view = await mount(t, { initialEntries: [], features: { uploadFiles: false },
+    getAddItems: context => [{ id: 'import', label: '外部サービスから追加',
+      onSelect: () => ({ change: { type: 'upload', parentId: context.parentId, files: [new File(['外部'], '取り込み.txt', { type: 'text/plain' })] } }) }] });
+  assert.deepEqual(await view.rows('header'), ['フォルダを選択', '|', '外部サービスから追加']);
+  assert.equal(textOf(view.place('header').trigger), '追加');
+  assert.deepEqual(await view.rows('empty-state'), ['フォルダを選択', '|', '外部サービスから追加']);
+  assert.deepEqual(await view.rows('context-menu'), ['新しいファイル', '新しいフォルダ', '|', 'フォルダをアップロード', '外部サービスから追加', '|', '貼り付け']);
+  // A plain file is refused like any other upload of files.
+  await view.press('header', view.item('header', 'import'));
+  assert.deepEqual(view.menuEvents().at(-1), ['import', 'error', 'header', 'item']);
   assert.deepEqual(view.api.getEntries(), []);
   assert.match(view.text(), /このアップロード操作は無効になっています/);
-  assert.ok(seen.length && seen.every(enabled => enabled === false));
-  // The same addition is applied once the uploads are on.
   await view.update({ features: {} });
   await view.open('header');
   await view.press('header', view.item('header', 'import'));
@@ -311,7 +315,29 @@ test('an addition runs like a header item: a returned change goes through the us
   assert.deepEqual(view.menuEvents().at(-1), ['sheet', 'error', 'header', 'item']);
 });
 
-test('read-only, a running host item, a save and a refused folder disable the additions and their side actions', async t => {
+test('an addition can place a link to a folder of another storage, with the connection the host collected', async t => {
+  const settings = { provider: 'sharepoint', siteUrl: 'https://example.test/sites/sales', folder: '/提案資料', sync: 'hourly' };
+  const loads = [];
+  const view = await mount(t, {
+    linkedFolders: { load: request => { loads.push(request.link.attributes); return []; } },
+    // The host shows its own panel, anywhere on its page, and answers once the user confirms it.
+    getAddItems: context => [{ id: 'sharepoint', label: 'SharePointと連携', async onSelect() {
+      await Promise.resolve();
+      return { change: { type: 'action', action: { action: 'create', parent: context.parentId, name: '営業部の提案資料', linked: true, attributes: settings } } };
+    } }] });
+  await view.open('header');
+  await view.press('header', view.item('header', 'sharepoint'));
+  assert.deepEqual(view.menuEvents().at(-1), ['sharepoint', 'success', 'header', 'item']);
+  // Only the link is placed: nothing of the other storage is fetched or copied until the folder is opened.
+  const link = view.api.getEntries().find(item => item.name === '営業部の提案資料');
+  assert.equal(link.kind, 'folder');
+  assert.equal(link.linked, true);
+  assert.deepEqual(link.attributes, settings);
+  assert.deepEqual(loads, []);
+  assert.equal(view.api.getEntries().length, listing().length + 1);
+});
+
+test('a running host item, a save and a refused folder disable the additions and their side actions', async t => {
   const state = async (view, expected, label) => {
     for (const name of PLACES) {
       if (!view.place(name)) continue;
@@ -321,16 +347,6 @@ test('read-only, a running host item, a save and a refused folder disable the ad
       assert.equal(view.action(name, 'import-external').props.disabled, expected, `${label}: ${name} action`);
     }
   };
-  await t.test('read-only', async subtest => {
-    const calls = [];
-    const view = await mount(subtest, { initialEntries: [], readOnly: true, getAddItems: provider(calls) });
-    assert.equal(calls.every(context => context.readOnly), true);
-    await state(view, true, 'read-only');
-    for (const name of ['header', 'empty-state']) assert.equal(view.place(name).trigger.props.disabled, true, name);
-    // A retained row cannot start anything either.
-    await view.press('header', view.action('header', 'import-external'));
-    assert.deepEqual(view.menuEvents(), []);
-  });
   await t.test('another host item', async subtest => {
     const pending = deferred();
     const view = await mount(subtest, { initialEntries: [], contextMenuExecutionMode: 'confirm', getAddItems: provider(),
@@ -360,10 +376,10 @@ test('read-only, a running host item, a save and a refused folder disable the ad
     const rules = target => refused && target.kind === 'root' ? { upload: { allowed: false, message: 'このフォルダには追加できません' } } : undefined;
     const view = await mount(subtest, { initialEntries: [], getEntryPermissions: rules, getAddItems: provider() });
     await state(view, true, 'refused');
-    for (const name of ['header', 'empty-state']) {
-      assert.equal(view.place(name).trigger.props.disabled, true, name);
-      assert.equal(view.place(name).trigger.props.title, 'このフォルダには追加できません', name);
-    }
+    assert.equal(view.place('header').trigger.props.disabled, true);
+    assert.equal(view.place('header').trigger.props.title, 'このフォルダには追加できません');
+    // The empty folder offers no upload here, so its button is not the dropdown.
+    assert.equal(view.place('empty-state'), undefined);
     refused = false;
     await view.update({ getEntryPermissions: target => rules(target) });
     await state(view, false, 'allowed');

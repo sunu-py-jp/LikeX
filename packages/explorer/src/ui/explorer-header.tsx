@@ -27,7 +27,6 @@ import {
   Menu,
   PanelRight,
   Pencil,
-  Plus,
   RefreshCw,
   Save,
   Scissors,
@@ -161,9 +160,8 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
   const renameMenuFocus = useRenameMenuFocus();
   const mobile = useExplorerDom().layout === "mobile";
   const hasUpload = !provisionalLocation && (features.uploadFiles || features.uploadFolders);
-  // The host's own ways to add something join the upload choices, and keep the button when uploads are turned off.
-  const addItems = headerAddItems?.items.length ? headerAddItems : null;
-  const hasAdd = hasUpload || !!addItems;
+  // The host's own ways to add something join the upload choices; without the uploads there are none.
+  const addItems = hasUpload && headerAddItems?.items.length ? headerAddItems : null;
   const showRename = features.rename && (selectedEntries.length === 0 ||
     selectedEntries.some(entry => isExplorerRenameEnabled(features, entry.kind)));
   const canRenameSelection = selectedEntries.length === 1 &&
@@ -180,7 +178,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
     delete: features.delete ? selected : undefined,
     favorite: canEditFavorites ? selected : undefined,
     download: features.download && selectedEntries.length === 1 ? selected : undefined,
-    parent: (hasAdd || features.move || features.copy) && !special && !provisionalLocation ? currentParent : undefined,
+    parent: (hasUpload || features.move || features.copy) && !special && !provisionalLocation ? currentParent : undefined,
   });
   const addLocked = useExplorerAddItemsLocked(refused.upload);
   const hasView = canSort || allowedViewModes.length > 1;
@@ -266,24 +264,20 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
         className="lxe:flex lxe:min-w-0 lxe:items-center lxe:justify-end lxe:gap-1 lxe:border-b lxe:border-[var(--explorer-border)] lxe:p-1.5"
         aria-label="ファイル操作"
       >
-        {(hasAdd || hasEdit || hasView || hostToolbar.length > 0) && (
+        {(hasUpload || hasEdit || hasView || hostToolbar.length > 0) && (
           <div className="lxe:flex lxe:min-w-0 lxe:flex-1 lxe:items-center lxe:gap-1 lxe:overflow-x-auto lxe:[scrollbar-width:thin]">
-            {hasAdd && (
+            {hasUpload && (
               <ExplorerAddDropdown
-                chooseFiles={hasUpload && features.uploadFiles ? () => chooseFiles() : undefined}
-                chooseFolder={hasUpload && features.uploadFolders ? () => chooseFiles(true) : undefined}
+                chooseFiles={features.uploadFiles ? () => chooseFiles() : undefined}
+                chooseFolder={features.uploadFolders ? () => chooseFiles(true) : undefined}
                 menu={addItems}
                 locked={addLocked}
               >
-                {/* Pressable while anything in its list is: the uploads and the additions are locked separately. */}
-                <Command
-                  data-explorer-add-trigger=""
-                  disabled={(!hasUpload || disabled || special || !!refused.upload) && (!addItems || addLocked)}
-                  title={refused.upload}
-                >
-                  {hasUpload ? <Upload size={17} /> : <Plus size={17} />}
+                {/* Whatever disables the uploads locks the additions as well, so the button follows the uploads. */}
+                <Command data-explorer-add-trigger="" disabled={disabled || special || !!refused.upload} title={refused.upload}>
+                  <Upload size={17} />
                   <span>
-                    {hasUpload && features.uploadFiles
+                    {features.uploadFiles
                       ? "ファイルを追加"
                       : addItems ? "追加" : "フォルダを追加"}
                   </span>
@@ -291,7 +285,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 </Command>
               </ExplorerAddDropdown>
             )}
-            {hasAdd && hasEdit && <Divider />}
+            {hasUpload && hasEdit && <Divider />}
             {features.move && (
               <ExplorerIconButton
                 label="切り取り"
@@ -347,7 +341,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 {unlinking ? <Unlink size={17} /> : <Trash2 size={17} />}
               </ExplorerIconButton>
             )}
-            {(hasAdd || hasEdit) && hasView && <Divider />}
+            {(hasUpload || hasEdit) && hasView && <Divider />}
             {canSort && (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
@@ -438,7 +432,7 @@ export const ExplorerHeader = memo(function ExplorerHeader({ title }: Pick<Explo
                 </MenuContent>
               </DropdownMenu.Root>
             )}
-            {hostToolbar.length > 0 && (hasAdd || hasEdit || hasView) && <Divider />}
+            {hostToolbar.length > 0 && (hasUpload || hasEdit || hasView) && <Divider />}
             {hostToolbar.map((item) => "items" in item ? (
               <DropdownMenu.Root key={item.id}>
                 <DropdownMenu.Trigger asChild>

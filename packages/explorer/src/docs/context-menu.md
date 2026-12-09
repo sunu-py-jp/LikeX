@@ -80,7 +80,7 @@ const getContextMenuItems: ExplorerContextMenuProvider = context => {
 | アップロード | 「ファイルをアップロード」「フォルダをアップロード」、`getAddItems` の項目（行の右端に補助ボタン） |
 | そのほか | 「貼り付け」、「配下を読み込む」、リンクフォルダの中の「最新の状態に更新」、`getContextMenuItems` の `placement` を省略した項目 |
 
-`getAddItems` の項目は、アップロードの機能を無効にして標準の2項目が隠れていても、同じ位置に表示します。検索結果・お気に入り・最近更新した項目の一覧では表示しません。
+`getAddItems` の項目は、標準のアップロードの項目と一緒に表示します。`features.uploadFiles` と `uploadFolders` が両方無効な場合と、検索結果・お気に入り・最近更新した項目の一覧では表示しません。
 
 <a id="linked-documents"></a>
 
