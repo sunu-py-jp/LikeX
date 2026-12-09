@@ -1758,6 +1758,24 @@ SOFTWARE.
   .lxe\:data-\[highlighted\]\:bg-\[var\(--explorer-hover\)\][data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
     background-color: var(--explorer-hover);
   }
+  .lxe\:data-\[highlighted\]\:ring-2[data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
+    --lxe-tw-ring-shadow: var(--lxe-tw-ring-inset,) 0 0 0 calc(2px + var(--lxe-tw-ring-offset-width)) var(--lxe-tw-ring-color, currentcolor);
+    box-shadow: var(--lxe-tw-inset-shadow), var(--lxe-tw-inset-ring-shadow), var(--lxe-tw-ring-offset-shadow), var(--lxe-tw-ring-shadow), var(--lxe-tw-shadow);
+  }
+  .lxe\:data-\[highlighted\]\:ring-\[var\(--explorer-accent\)\][data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
+    --lxe-tw-ring-color: var(--explorer-accent);
+  }
+  .lxe\:data-\[highlighted\]\:ring-offset-1[data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
+    --lxe-tw-ring-offset-width: 1px;
+    --lxe-tw-ring-offset-shadow: var(--lxe-tw-ring-inset,) 0 0 0 var(--lxe-tw-ring-offset-width) var(--lxe-tw-ring-offset-color);
+  }
+  .lxe\:data-\[highlighted\]\:ring-offset-\[var\(--explorer-background\)\][data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
+    --lxe-tw-ring-offset-color: var(--explorer-background);
+  }
+  .lxe\:data-\[highlighted\]\:brightness-95[data-highlighted]:where([data-likex-explorer], [data-likex-explorer] *) {
+    --lxe-tw-brightness: brightness(95%);
+    filter: var(--lxe-tw-blur,) var(--lxe-tw-brightness,) var(--lxe-tw-contrast,) var(--lxe-tw-grayscale,) var(--lxe-tw-hue-rotate,) var(--lxe-tw-invert,) var(--lxe-tw-saturate,) var(--lxe-tw-sepia,) var(--lxe-tw-drop-shadow,);
+  }
   .lxe\:data-\[resizing\=true\]\:bg-\[var\(--explorer-selection\)\][data-resizing="true"]:where([data-likex-explorer], [data-likex-explorer] *) {
     background-color: var(--explorer-selection);
   }

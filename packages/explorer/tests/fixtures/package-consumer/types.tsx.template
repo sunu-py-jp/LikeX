@@ -339,7 +339,7 @@ void [independentRename, invalidRenameKind];
 
 // Host commands in the header, host drops, and attributes for placeholder documents.
 import type { ExplorerHeaderItemProvider, ExplorerHeaderItem, ExplorerExternalDropOptions, ExplorerContextMenuProvider,
-  ExplorerEntryAttributes, ExplorerProps as HostExtensionProps } from "__EXPLORER_IMPORT__";
+  ExplorerAddItemProvider, ExplorerAddItemAction, ExplorerEntryAttributes, ExplorerProps as HostExtensionProps } from "__EXPLORER_IMPORT__";
 const sheetAttributes: ExplorerEntryAttributes = { provider: "google-sheets" };
 const headerItems: ExplorerHeaderItemProvider = context => [
   { id: "share", label: "共有", disabled: context.selectedEntries.length !== 1, title: "1件選択してください", onSelect() {} },
@@ -354,14 +354,22 @@ const addDocuments: ExplorerContextMenuProvider = context => {
 };
 const attachmentDrop: ExplorerExternalDropOptions = { types: ["application/x-myapp-attachment"],
   onDrop: context => [new File([context.data["application/x-myapp-attachment"]], "添付.txt")] };
-const hostExtensions: HostExtensionProps = { initialEntries: entries, getHeaderItems: headerItems, getContextMenuItems: addDocuments, externalDrop: attachmentDrop };
+const addSources: ExplorerAddItemProvider = context => [
+  { id: "external", label: "外部サービスから追加", disabled: true, title: "連携すると使えます",
+    onSelect: () => ({ change: { type: "action", action: { action: "createFile", name: "取り込み.txt", parent: context.parentId } } }),
+    action: { label: "連携", onSelect(_context, operation) { void [context.source, operation.signal]; } } },
+];
+const hostExtensions: HostExtensionProps = { initialEntries: entries, getHeaderItems: headerItems, getContextMenuItems: addDocuments, getAddItems: addSources,
+  externalDrop: attachmentDrop, onEvent(event) { if (event.type === "context-menu") void [event.source, event.part]; } };
 const hostExtensionView = <Explorer {...hostExtensions} />;
 const hostExtensionPopup = <ExplorerPopup {...hostExtensions} renderTrigger={() => null} />;
 // @ts-expect-error A dropdown has a list instead of an action.
 const invalidHeaderItem: ExplorerHeaderItem = { id: "export", label: "書き出し", items: [], onSelect() {} };
 // @ts-expect-error A registration needs its handler.
 const invalidDrop: ExplorerExternalDropOptions = { types: ["text/uri-list"] };
-void [hostExtensionView, hostExtensionPopup, invalidHeaderItem, invalidDrop];
+// @ts-expect-error The side action never changes the draft.
+const invalidAddAction: ExplorerAddItemAction = { label: "連携", onSelect: () => ({ change: { type: "action", action: { action: "create", name: "案件" } } }) };
+void [hostExtensionView, hostExtensionPopup, invalidHeaderItem, invalidDrop, invalidAddAction];
 
 // Linked folders: a folder of the listing whose contents the host loads, and changes, on request.
 import type { ExplorerLinkedFoldersOptions, ExplorerLinkedOperationEvent, ExplorerHandle as LinkedHandle, ExplorerPickerProps as LinkedPickerProps } from "__EXPLORER_IMPORT__";

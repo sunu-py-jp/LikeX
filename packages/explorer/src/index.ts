@@ -57,6 +57,8 @@ export type { ExplorerContextMenuContext, ExplorerContextMenuChange, ExplorerCon
   ExplorerContextMenuProvider } from "./model/context-menu";
 export type { ExplorerHeaderItem, ExplorerHeaderButton, ExplorerHeaderDropdown, ExplorerHeaderAction, ExplorerHeaderItemPlacement,
   ExplorerHeaderItemContext, ExplorerHeaderItemProvider } from "./model/header-items";
+export type { ExplorerAddItem, ExplorerAddItemAction, ExplorerAddItemContext, ExplorerAddItemPart, ExplorerAddItemProvider,
+  ExplorerAddItemSource } from "./model/add-items";
 export type { ExplorerExternalDropOptions, ExplorerExternalDropContext } from "./model/external-drop";
 export type { ContextMenuExecutionMode, ResponsiveLayout, ResolvedResponsiveLayout } from "./core";
 export type {

@@ -1,0 +1,28 @@
+{
+  "title": "「追加」への取り込み元",
+  "summary": "ヘッダーの「ファイルを追加」・空白の右クリックメニュー・空のフォルダの「追加」に、親アプリ独自の追加方法と補助ボタンを同じ順で表示します。",
+  "source": "packages/explorer/src/docs/add-items.md",
+  "order": 157,
+  "keywords": [
+    "getAddItems",
+    "ExplorerAddItemProvider",
+    "ExplorerAddItem",
+    "ExplorerAddItemAction",
+    "ExplorerAddItemContext",
+    "ExplorerAddItemSource",
+    "ExplorerAddItemPart",
+    "empty-state",
+    "ファイルを追加",
+    "外部サービスから追加",
+    "連携",
+    "補助ボタン"
+  ],
+  "section": "親アプリとの連携",
+  "screenshots": [
+    {
+      "src": "assets/screenshots/explorer-add-items.png",
+      "alt": "ヘッダーの「ファイルを追加」を開き、「ファイルを選択」「フォルダを選択」の下に、無効な「外部サービスから追加」と押せる「連携」ボタンが並んだ画面",
+      "caption": "getAddItemsの項目は標準の2項目の後ろに並びます。項目が無効でも、右端の補助ボタンは押せます。"
+    }
+  ]
+}

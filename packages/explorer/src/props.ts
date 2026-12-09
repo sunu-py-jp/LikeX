@@ -13,6 +13,7 @@ import type { ExplorerSearchConditions, ExplorerSearchHit, ExplorerSearchHandler
 import type { ContextMenuExecutionMode, ResponsiveLayout } from "./core";
 import type { ExplorerContextMenuProvider } from "./model/context-menu";
 import type { ExplorerHeaderItemProvider } from "./model/header-items";
+import type { ExplorerAddItemProvider } from "./model/add-items";
 import type { ExplorerExternalDropOptions } from "./model/external-drop";
 import type { ExplorerHandle } from "./model/notifications";
 
@@ -150,11 +151,15 @@ export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave
   /** Add buttons, dropdowns and "…" menu entries to the header. Called while rendering with the current selection;
    * a handler may return a change, applied like a context-menu result. Not affected by ui.contextMenu. */
   getHeaderItems?: ExplorerHeaderItemProvider;
+  /** Offer the host's own ways to add something, beside the built-in uploads: in the header's add button, the
+   * empty-space menu and the empty folder's add button. Called only where there is a folder to add to. A row may
+   * carry a side action that stays pressable while the row itself is disabled. Handlers follow getHeaderItems. */
+  getAddItems?: ExplorerAddItemProvider;
   /** Accept drags started by the host's own elements. The registered DataTransfer types are detected like dragged
    * files; on drop, onDrop turns their data into the files to add. Follows the upload switches and limits. */
   externalDrop?: ExplorerExternalDropOptions;
   /** Defaults to block. Confirm permits concurrent edits and asks before applying; reject-if-changed rejects stale results.
-   * Applies to context-menu and header items alike. */
+   * Applies to context-menu items, header items and additions alike. */
   contextMenuExecutionMode?: ContextMenuExecutionMode;
   /** Override file/folder icons. Null/undefined preserve the default icon or thumbnail. */
   renderIcon?: ExplorerIconRenderer;
