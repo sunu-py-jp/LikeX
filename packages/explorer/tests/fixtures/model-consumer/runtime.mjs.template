@@ -5,7 +5,8 @@ import {
   createExplorerUploadSession, ExplorerUploadConflictError, getSavePayload, hasChanges,
   ExplorerUploadValidationError, ExplorerUploadInspectionRequiredError,
   EXPLORER_DEFAULT_MAX_VIDEO_DURATION_SECONDS, describeEntries, resolveExplorerEntryTargets, readEntryFile,
-  assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, ExplorerOperationDeniedError,
+  assertExplorerEntryPermissions, findExplorerEntryPermissionDenials, checksForExplorerAction, checksForExplorerChanges,
+  ExplorerOperationDeniedError,
   resolveExplorerSearchHits, resolveExplorerSearchIds,
   mergeExplorerFolderEntries, mergeExplorerSearchEntries,
   inspectExplorerUploadFile, EXPLORER_DEFAULT_PDF_INSPECTION_LIMITS,
@@ -68,6 +69,15 @@ assert.throws(() => assertExplorerEntryPermissions(added.snapshot.entries, permi
   error => error instanceof ExplorerOperationDeniedError && error.entryId === parent && error.operation === 'delete');
 assertExplorerEntryPermissions(added.snapshot.entries,
   checksForExplorerAction(added.snapshot.entries, { action: 'delete', ids: [id] }), protectParent);
+// Refused only when named itself: deleting the folder takes the entry along, and is one check among the net changes.
+const namedOnly = entry => entry.id === id ? { delete: { allowed: false, appliesTo: ['direct'] } } : undefined;
+assertExplorerEntryPermissions(added.snapshot.entries, permissionChecks, namedOnly);
+assert.throws(() => assertExplorerEntryPermissions(added.snapshot.entries,
+  checksForExplorerAction(added.snapshot.entries, { action: 'delete', ids: [id] }), namedOnly),
+  error => error instanceof ExplorerOperationDeniedError && error.entryId === id && error.operation === 'delete');
+const withoutParent = applyAction(added.snapshot, { action: 'delete', ids: [parent] }).entries;
+assert.deepEqual(checksForExplorerChanges(added.snapshot.entries, withoutParent), [{ id: parent, operation: 'delete', recursive: true }]);
+assertExplorerEntryPermissions(added.snapshot.entries, checksForExplorerChanges(added.snapshot.entries, withoutParent), namedOnly);
 assert.deepEqual(findExplorerEntryPermissionDenials(added.snapshot.entries, permissionChecks, protectParent, { maxEntriesBelow: 100 }),
   { delete: { entryId: parent, operation: 'delete', message: `「${added.snapshot.entries.find(entry => entry.id === parent).name}」の削除は許可されていません` } });
 assert.deepEqual(findExplorerEntryPermissionDenials(added.snapshot.entries, permissionChecks, getEntryPermissions), {});

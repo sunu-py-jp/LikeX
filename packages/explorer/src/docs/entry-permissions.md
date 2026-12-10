@@ -4,7 +4,7 @@
 
 `getEntryPermissions` で、親が管理するロック状態や権限に応じて操作を禁止できます。結果は編集セッション中も使い回さず、操作の準備時と反映直前に確認します。GUI、ショートカット、ドラッグ＆ドロップ、表示中のExplorerの `ref` API、カスタムメニューが返した変更に共通の制御です。
 
-フォルダに返した拒否は、既定でその配下すべてに適用します。フォルダ自体だけを保護する、直下への追加だけを禁止するといったフォルダ単位の権限は、[拒否を適用する場面を絞る](#applies-to)方法で指定します。
+フォルダに返した拒否は、既定でその配下すべてに適用します。フォルダ自体だけを保護する、直下への追加だけを禁止する、中の項目は固定してフォルダごとの操作だけを許可する、といったフォルダ単位の権限は、[拒否を適用する場面を絞る](#applies-to)方法で指定します。
 
 拒否される操作は、[メニューとボタンでは無効にして表示](#display)します。
 
@@ -66,12 +66,12 @@ type ExplorerEntryOperation =
   | "favorite" | "overwrite" | "createFile" | "createFolder" | "upload"
   | "save";
 
-type ExplorerEntryPermissionScope = "self" | "destination" | "descendants";
+type ExplorerEntryPermissionScope = "self" | "direct" | "destination" | "descendants";
 
 type ExplorerEntryPermission = boolean | Readonly<{
   allowed: boolean;
   message?: string;
-  // 拒否を適用する場面。省略すると3つすべて
+  // 拒否を適用する場面。省略するとすべての場面
   appliesTo?: readonly ExplorerEntryPermissionScope[];
 }>;
 
@@ -125,7 +125,7 @@ type ExplorerEntryPermissionsResolver = (
 
 アップロードの新規追加には、作成する種類に応じた `createFile` / `createFolder` の条件も適用します。上書き確認で許可していても、反映までに対象がロックされた場合は中止します。容量・拡張子などの `invalidFileBehavior: "skip"` は操作権限の拒否を無視する設定ではありません。
 
-保存時は `save` に加え、保存差分から分かる作成・変更・削除の許可も再確認します。以前コピーした元ファイルの操作履歴を保存時に再実行する仕組みではありません。拒否時は `onSave` を呼ばず、下書きを保持します。変更の破棄・再読み込みは、拒否状態から回復できるよう個別制限の対象にしません。
+保存時は `save` に加え、保存差分から分かる作成・変更・削除の許可も再確認します。削除したフォルダの配下にあった項目は、そのフォルダと一緒に削除したものとして確認します。以前コピーした元ファイルの操作履歴を保存時に再実行する仕組みではありません。拒否時は `onSave` を呼ばず、下書きを保持します。変更の破棄・再読み込みは、拒否状態から回復できるよう個別制限の対象にしません。
 
 [リンクフォルダ](./linked-folders.md)では、リンク自身を `entry.linked`、中の項目を `entry.linkId` で判別できます。リンクの中は、プレビューとファイル1つのダウンロードを除き、親アプリが `linkedFolders.operations` で引き受けた操作だけを許可します。`getEntryPermissions` の拒否はその設定より優先します。リンク自身のコピーとZIPダウンロードは許可できません。
 
@@ -138,10 +138,11 @@ type ExplorerEntryPermissionsResolver = (
 | `appliesTo` の値 | 拒否を適用する場面 |
 | --- | --- |
 | `"self"` | その項目自身を操作するとき。上位のフォルダごと操作され、その項目が対象に含まれるときも適用します |
+| `"direct"` | その項目を指定して操作するときだけ。上位のフォルダごと操作され、その項目が一緒に名前変更・移動・コピー・削除・ダウンロードされるときには適用しません |
 | `"destination"` | その項目を直接の作成先・取込先・移動先・コピー先にするとき |
 | `"descendants"` | その項目より下の項目を操作するとき、または下のフォルダを追加先にするとき |
 
-複数の値を指定すると、いずれかの場面に当たれば拒否します。3つすべての指定は省略と同じです。`allowed: true` では `appliesTo` を使いません。空の配列や上記以外の値は不正な戻り値として扱い、操作を中止します。
+複数の値を指定すると、いずれかの場面に当たれば拒否します。`"self"`・`"destination"`・`"descendants"` をすべて指定すると、省略と同じです。`"direct"` は `"self"` の一部で、両方を指定すると `"self"` だけの指定と同じです。`allowed: true` では `appliesTo` を使いません。空の配列や上記以外の値は不正な戻り値として扱い、操作を中止します。
 
 どの場面として確認するかは操作で決まります。
 
@@ -150,6 +151,8 @@ type ExplorerEntryPermissionsResolver = (
 | `createFile` / `createFolder` / `upload` | 追加先のフォルダを `"destination"`、その祖先を `"descendants"` として確認 |
 | `move` / `copy` | 移動・コピーする項目とその配下を `"self"`、移動先・コピー先を `"destination"`、それぞれの祖先を `"descendants"` として確認 |
 | 上記以外 | 対象の項目を `"self"`、その祖先を `"descendants"` として確認。フォルダの名前変更・削除・ダウンロードでは配下の項目も `"self"` |
+
+`"direct"` として確認するのは、操作で指定した項目だけです。フォルダを操作したときの配下の項目は `"self"` には当たりますが、`"direct"` には当たりません。複数の項目を指定した操作では、指定した項目すべてを `"direct"` として確認します。フォルダとその中の項目を同時に指定した場合も同じです。`favorite`・`overwrite`・`preview`・`save` は項目ごとの操作のため、`"direct"` と `"self"` に違いはありません。
 
 ### フォルダ自体は固定し、中身は自由にする
 
@@ -170,6 +173,56 @@ function protectFolders(fixedFolderIds: ReadonlySet<string>): ExplorerEntryPermi
 ```
 
 固定したフォルダの名前変更・移動・削除を拒否します。中のファイルや下位フォルダの操作と、固定したフォルダへの作成・アップロード・移動・コピーは制限しません。固定したフォルダを含む上位フォルダの名前変更・移動・削除は、固定したフォルダのパスも変わるため拒否します。
+
+<a id="synced-folder"></a>
+
+### 中の項目は固定し、フォルダごとの操作は許可する
+
+外部の保存先から取り込んだフォルダのように、中身は取り込み元のままにし、フォルダの名前と置き場所は親アプリ側で決める場合の指定です。中の項目に `appliesTo: ["direct"]` の拒否を返します。
+
+```tsx
+import type { ExplorerEntry, ExplorerEntryPermission, ExplorerEntryPermissionsResolver } from "@likex/explorer";
+
+// entries: 親アプリが保存先から読み込んだ一覧
+// syncedFolderIds: 外部の保存先と同期しているフォルダのID。親アプリが管理します。
+function protectSyncedContents(
+  entries: readonly ExplorerEntry[],
+  syncedFolderIds: ReadonlySet<string>,
+): ExplorerEntryPermissionsResolver {
+  const parents = new Map(entries.map(entry => [entry.id, entry.parent]));
+  const insideSynced = (id: string): boolean => {
+    for (let at = parents.get(id); at && at !== "root"; at = parents.get(at)) {
+      if (syncedFolderIds.has(at)) return true;
+    }
+    return false;
+  };
+
+  const message = "同期元で管理されているため、変更できません。";
+  const own: ExplorerEntryPermission = { allowed: false, message, appliesTo: ["direct"] };
+  const into: ExplorerEntryPermission = { allowed: false, message, appliesTo: ["destination"] };
+
+  return entry => {
+    if (entry.kind === "root") return;
+    const inside = insideSynced(entry.id);
+    if (!inside && !syncedFolderIds.has(entry.id)) return;
+    return {
+      // 中の項目は、個別には名前変更・移動・削除・置き換えをさせない。
+      ...(inside ? { rename: own, delete: own, overwrite: own, move: own } : {}),
+      // 同期しているフォルダとその下位フォルダには、追加も移動もさせない。
+      ...(entry.kind === "folder" ? {
+        createFile: into, createFolder: into, upload: into, copy: into,
+        move: inside ? { allowed: false, message, appliesTo: ["direct", "destination"] } : into,
+      } : {}),
+    };
+  };
+}
+```
+
+同期しているフォルダ自体は、名前変更・移動・削除ができます。移動と削除では、中の項目も一緒に移動・削除します。中のファイルと下位フォルダは、個別の名前変更・移動・削除と、同名アップロードでの置き換えを拒否します。プレビュー・ダウンロードと、ほかのフォルダへのコピーは許可したままです。
+
+- フォルダ自体の移動や削除も禁止する場合は、同期しているフォルダに `appliesTo: ["self"]` の拒否を追加します。名前変更だけを許可する、といった組み合わせにできます。
+- `"direct"` だけの拒否は、上位のフォルダごとの操作を止めません。たとえば `delete` だけを `"direct"` で拒否した項目は、別のフォルダへ移動してからそのフォルダを削除できます。この変更は保存時の確認で拒否され、下書きが残ります。編集中から止めるには、この例のように `move` も拒否します。
+- 保存時は、保存前の一覧を基準に確認します。保存前に入っていたフォルダも削除されている項目だけを、フォルダと一緒に削除したものとして扱います。
 
 ### 最上位への追加だけを禁止する
 
@@ -274,6 +327,7 @@ function Files({ entries, folderAccess, save }: {
 - 無効にするのは、実行すると必ず拒否される操作だけです。`createFile` だけを拒否したフォルダでは、同名ファイルの置き換えができるためアップロードは有効のままにし、新規の追加は実行時に拒否します。
 - ボタンには拒否の `message` を `title` として設定します。メニュー項目は無効表示だけです。
 - 空のフォルダの追加ボタンと [`renderEmptyState`](./empty-state.md) の `actions` からは、拒否される追加を省きます。
+- 配下の項目が `appliesTo: ["direct"]` だけで拒否している操作は、フォルダに対しては有効のままです。
 - ショートカット、ドラッグ＆ドロップ、`ref` API、移動先・コピー先を選ぶダイアログで選んだ移動先は、実行時に確認してメッセージで伝えます。
 
 表示のための確認は、一覧・選択・切り取りやコピーをした項目・表示中のフォルダが変わったときと、親がExplorerを再レンダーしたときに行います。親が保持する権限の状態を変えたときは、Reactの更新として通知してください。操作の実行時には、表示とは別に最新の状態で確認します。
@@ -358,3 +412,5 @@ const deleteReason = refused.delete?.message;
 ### 確認対象の形
 
 確認対象は `{ id, operation, recursive?, destination? }` の配列です。`checksForExplorerAction` と `checksForExplorerChanges` は、移動先・コピー先の確認に `destination: true` を付けて返します。確認対象を自分で組み立てる場合も、移動先・コピー先には `{ id: 移動先のID, operation: "move", destination: true }` のように指定してください。省略すると、移動・コピーする項目自身（`"self"`）として確認します。`createFile` / `createFolder` / `upload` は指定がなくても追加先として確認します。
+
+`recursive: true` を付けた確認対象は、`id` の項目を操作で指定した項目（`"direct"`）、その配下を一緒に操作される項目として確認します。`checksForExplorerChanges` は、削除されたフォルダを1件の確認対象として返します。`before` でその配下にあった項目は、この確認対象に含まれます。

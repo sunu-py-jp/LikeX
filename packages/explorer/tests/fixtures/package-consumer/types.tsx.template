@@ -165,7 +165,8 @@ const onRefresh: ExplorerRefreshHandler = async () => entries;
 const onSave: ExplorerSaveHandler = payload => payload.entries;
 const getEntryPermissions: ExplorerEntryPermissionsResolver = entry => entry.kind === "root"
   ? { createFolder: { allowed: false, appliesTo: ["destination"] } }
-  : { delete: { allowed: false, message: "編集中です" }, save: false, rename: { allowed: false, appliesTo: ["self"] } };
+  : { delete: { allowed: false, message: "編集中です" }, save: false, rename: { allowed: false, appliesTo: ["self"] },
+    move: { allowed: false, appliesTo: ["direct"] } };
 const refusedForOwnToolbar: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(entries,
   checksForExplorerAction(entries, { action: "delete", ids: entries.map(entry => entry.id) }), getEntryPermissions, { maxEntriesBelow: 2000 });
 const deleteRefusal: string | undefined = refusedForOwnToolbar.delete?.message;

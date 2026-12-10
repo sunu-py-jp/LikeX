@@ -48,8 +48,9 @@ const snapshot: ExplorerSnapshot = createDraftSnapshot(initial);
 const action: ExplorerAction = { action: 'create', parent: 'root', name: 'Documents' };
 const changed: ExplorerSnapshot = applyAction(snapshot, action);
 const ownOnly: readonly ExplorerEntryPermissionScope[] = ['self'];
+const namedOnly: readonly ExplorerEntryPermissionScope[] = ['direct'];
 const getEntryPermissions: ExplorerEntryPermissionsResolver = entry => entry.kind === 'root' ? { upload: false }
-  : { delete: { allowed: false, message: '編集中です' }, rename: { allowed: false, appliesTo: ownOnly } };
+  : { delete: { allowed: false, message: '編集中です' }, rename: { allowed: false, appliesTo: ownOnly }, move: { allowed: false, appliesTo: namedOnly } };
 assertExplorerEntryPermissions(snapshot.entries, checksForExplorerAction(snapshot.entries, action), getEntryPermissions);
 const refused: ExplorerEntryPermissionDenials = findExplorerEntryPermissionDenials(snapshot.entries,
   checksForExplorerAction(snapshot.entries, action), getEntryPermissions, { maxEntriesBelow: 2000 });

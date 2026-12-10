@@ -319,3 +319,65 @@ test('a read-only folder can contain an editable folder when the host answers fo
   await change(async () => assert.equal(await hook.current.save(), true));
   assert.equal(hook.saves.length, 1);
 });
+
+test('a synced folder is renamed, moved and deleted as a whole while its contents stay as the source has them', async t => {
+  const tree = folderTree(), parents = Object.fromEntries(tree.map(item => [item.id, item.parent]));
+  const roots = new Set(['shared']);
+  const inside = id => { for (let at = parents[id]; at && at !== 'root'; at = parents[at]) if (roots.has(at)) return true; return false; };
+  const message = '同期元で管理されているため、変更できません。';
+  const own = { allowed: false, message, appliesTo: ['direct'] }, into = { allowed: false, message, appliesTo: ['destination'] };
+  const hook = await mount(t, { initialEntries: tree, getEntryPermissions: target => {
+    if (target.kind === 'root' || !(target.id in parents)) return;
+    const within = inside(target.id);
+    if (!within && !roots.has(target.id)) return;
+    return {
+      ...(within ? { rename: own, delete: own, overwrite: own, move: own } : {}),
+      ...(target.kind === 'folder' ? { createFile: into, createFolder: into, upload: into, copy: into,
+        move: within ? { allowed: false, message, appliesTo: ['direct', 'destination'] } : into } : {}),
+    };
+  } });
+  refused(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['rules'], name: 'changed.txt' })), 'rename', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['rules'] })), 'delete', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['rules'], parent: 'sales' })), 'move', 'rules');
+  refused(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['project'], name: 'Changed' })), 'rename', 'project');
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['project'] })), 'delete', 'project');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['project'], parent: 'sales' })), 'move', 'project');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['a'], parent: 'shared' })), 'move', 'a');
+  refused(await attempt(hook, draft => draft.apply({ action: 'createFile', parent: 'shared', name: 'new.txt' })), 'createFile', 'shared');
+  refused(await attempt(hook, draft => draft.apply({ action: 'create', parent: 'project', name: 'New' })), 'createFolder', 'project');
+  refused(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['s'], parent: 'shared' })), 'move', 'shared');
+  refused(await attempt(hook, draft => draft.add([new File(['x'], 'upload.txt')], 'shared')), 'createFile', 'shared');
+  // Named together with its folder, an entry is still named.
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['shared', 'rules'] })), 'delete', 'rules');
+  assert.equal(hook.current.dirty, false); assert.deepEqual(hook.events, []);
+  // Reading stays possible, and the folder itself is the host's to name and place.
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'copy', ids: ['rules'], parent: 'sales' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'rename', ids: ['shared'], name: '提案資料' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['shared'], parent: 'sales' })), null);
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.deepEqual(hook.saves[0].changes.updated.map(item => [item.id, item.name, item.parent]), [['shared', '提案資料', 'sales']]);
+  assert.deepEqual(hook.current.entries.filter(item => ['project', 'a', 'rules'].includes(item.id)).map(item => [item.id, item.name, item.parent]),
+    [['project', 'Project', 'shared'], ['a', 'a.txt', 'project'], ['rules', 'rules.txt', 'shared']]);
+  // Removing the folder removes what it holds.
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['shared'] })), null);
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.deepEqual(hook.saves[1].changes.deleted.map(item => item.id).sort(), ['a', 'project', 'rules', 'shared']);
+});
+
+test('saving asks about a deleted entry by itself unless the folder it was saved in is deleted too', async t => {
+  const message = '個別には削除できません';
+  const hook = await mount(t, { initialEntries: folderTree(),
+    getEntryPermissions: target => target.id === 'f' ? { delete: { allowed: false, message, appliesTo: ['direct'] } } : undefined });
+  refused(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['f'] })), 'delete', 'f');
+  // Moving is not refused here, so the entry can be taken along by another folder while editing.
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'move', ids: ['f'], parent: 'sales' })), null);
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['sales'] })), null);
+  const before = hook.current.entries;
+  await change(async () => assert.equal(await hook.current.save(), false));
+  assert.equal(hook.current.entries, before); assert.equal(hook.current.dirty, true);
+  assert.equal(hook.current.saveError, message); assert.deepEqual(hook.saves, []);
+  await change(() => hook.current.discard());
+  assert.equal(await attempt(hook, draft => draft.apply({ action: 'delete', ids: ['fixed'] })), null);
+  await change(async () => assert.equal(await hook.current.save(), true));
+  assert.deepEqual(hook.saves[0].changes.deleted.map(item => item.id).sort(), ['f', 'fixed']);
+});

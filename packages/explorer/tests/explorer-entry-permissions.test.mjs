@@ -131,6 +131,49 @@ test('appliesTo descendants covers entries below a folder but not the folder its
   check([entry('folder')], [{ id: 'folder', operation: 'delete', recursive: true }], resolver);
 });
 
+test('appliesTo direct refuses an entry that the operation names and lets it go along with a folder above it', () => {
+  const entries = tree();
+  const own = { allowed: false, message: '同期元で管理されています', appliesTo: ['direct'] };
+  const synced = target => target.id === 'nested' || target.id === 'file'
+    ? { rename: own, delete: own, move: own, copy: own, download: own, favorite: own } : undefined;
+  for (const operation of ['rename', 'delete', 'move', 'copy']) {
+    const parent = operation === 'move' || operation === 'copy' ? { parent: 'target' } : {};
+    denied(() => check(entries, forAction(entries, { action: operation, ids: ['file'], ...parent }), synced), 'file', operation, '同期元で管理されています');
+    denied(() => check(entries, forAction(entries, { action: operation, ids: ['nested'], ...parent }), synced), 'nested', operation, '同期元で管理されています');
+    // The folder that holds them is changed as a whole, and takes them along.
+    check(entries, forAction(entries, { action: operation, ids: ['folder'], ...parent }), synced);
+  }
+  denied(() => check(entries, forEntries(['file'], 'download'), synced), 'file', 'download', '同期元で管理されています');
+  check(entries, forEntries(['folder'], 'download'), synced);
+  // An operation on one entry always names it.
+  denied(() => check(entries, forAction(entries, { action: 'favorite', ids: ['file'] }), synced), 'file', 'favorite', '同期元で管理されています');
+  // Named together with the folder above it, an entry is still named, in either order.
+  for (const ids of [['folder', 'file'], ['file', 'folder']])
+    denied(() => check(entries, forAction(entries, { action: 'delete', ids }), synced), 'file', 'delete', '同期元で管理されています');
+  // Receiving entries is another use, and so is what lies below.
+  check(entries, forAction(entries, { action: 'move', ids: ['target'], parent: 'nested' }), synced);
+  check(entries, forAction(entries, { action: 'createFile', parent: 'nested' }), synced);
+  check(entries, [{ id: 'nested', operation: 'move', destination: true, recursive: true }], synced);
+  assert.deepEqual(find(entries, forEntries(['folder'], 'rename'), synced), {});
+  assert.equal(find(entries, forEntries(['file'], 'rename'), synced).rename.entryId, 'file');
+});
+
+test('self keeps covering an entry that goes along with a folder, with or without direct beside it', () => {
+  const entries = tree();
+  const remove = forAction(entries, { action: 'delete', ids: ['folder'] });
+  for (const appliesTo of [['self'], ['self', 'direct'], ['direct', 'self']]) {
+    const resolver = target => target.id === 'file' ? { delete: { allowed: false, appliesTo } } : undefined;
+    denied(() => check(entries, remove, resolver), 'file', 'delete');
+    denied(() => check(entries, forAction(entries, { action: 'delete', ids: ['file'] }), resolver), 'file', 'delete');
+  }
+  // Every use but going along with a folder.
+  const others = target => target.id === 'file' ? { delete: { allowed: false, appliesTo: ['direct', 'destination', 'descendants'] } } : undefined;
+  check(entries, remove, others);
+  // A folder that refuses for what is below it is asked whenever something below it is reached.
+  const below = target => target.id === 'folder' ? { delete: { allowed: false, appliesTo: ['descendants'] } } : undefined;
+  denied(() => check(entries, remove, below), 'folder', 'delete');
+});
+
 test('a denial without appliesTo, or one that names every use, applies everywhere', () => {
   const entries = tree();
   const move = forAction(entries, { action: 'move', ids: ['file'], parent: 'target' });
@@ -255,6 +298,35 @@ test('net changes classify rename, move, favorite, overwrite and deleted subtree
   ]);
 });
 
+test('net changes report a deleted folder once, so that what was in it goes along with it', () => {
+  const before = tree();
+  const without = (...ids) => before.filter(item => !ids.includes(item.id));
+  assert.deepEqual(forChanges(before, without('folder', 'nested', 'file')), [{ id: 'folder', operation: 'delete', recursive: true }]);
+  assert.deepEqual(forChanges(before, without('nested', 'file')), [{ id: 'nested', operation: 'delete', recursive: true }]);
+  // Deleted from a folder that stays, an entry is deleted on its own.
+  assert.deepEqual(forChanges(before, without('file')), [{ id: 'file', operation: 'delete', recursive: true }]);
+  assert.deepEqual(forChanges(before, without('file', 'target')),
+    [{ id: 'file', operation: 'delete', recursive: true }, { id: 'target', operation: 'delete', recursive: true }]);
+
+  const own = { allowed: false, appliesTo: ['direct'] };
+  const synced = target => target.id === 'nested' || target.id === 'file' ? { delete: own } : undefined;
+  check(before, forChanges(before, without('folder', 'nested', 'file')), synced);
+  denied(() => check(before, forChanges(before, without('nested', 'file')), synced), 'nested', 'delete');
+  denied(() => check(before, forChanges(before, without('file')), synced), 'file', 'delete');
+  // Moved into another folder and deleted with it: the folder it was saved in is still there.
+  denied(() => check(before, forChanges(before, without('file', 'target')), synced), 'file', 'delete');
+  // A chain of deleted folders that does not end, or a link holding entries, takes nothing along.
+  const loop = [{ ...entry('a'), parent: 'b' }, { ...entry('b'), parent: 'a' }];
+  assert.deepEqual(forChanges(loop, []).map(item => item.id), ['a', 'b']);
+  assert.throws(() => check(loop, forChanges(loop, []), () => undefined), /循環/);
+  const held = [{ ...entry('link'), linked: true }, entry('inside', 'link', 'file')];
+  assert.deepEqual(forChanges(held, []).map(item => item.id), ['link', 'inside']);
+  // The same entries as before are asked, whatever was moved out first.
+  const asked = [];
+  check(before, forChanges(before, without('folder', 'nested')), target => { asked.push(target.id); });
+  assert.deepEqual(asked.sort(), ['file', 'folder', 'nested', 'root']);
+});
+
 test('created nested uploads check each kind on the nearest existing destination', () => {
   const before = tree();
   const after = [...before, entry('newFolder', 'target'), entry('newNested', 'newFolder'), entry('newFile', 'newNested', 'file')];
@@ -363,6 +435,19 @@ test('menus disable the operations that the host refuses for their entries and d
     'a folder protected only as itself leaves its contents and additions available');
   assert.deepEqual(greyedOut(entries, { delete: ['folder'], parent: 'target' }), {});
   assert.deepEqual(greyedOut(entries, {}, resolver), {});
+});
+
+test('menus leave a folder available when its contents refuse only being named themselves', () => {
+  const entries = tree();
+  const own = { allowed: false, message: '同期元で管理されています', appliesTo: ['direct'] };
+  const synced = target => target.id === 'nested' || target.id === 'file' ? { rename: own, delete: own, move: own } : undefined;
+  assert.deepEqual(greyedOut(entries, { rename: ['folder'], delete: ['folder'], move: ['folder'], copy: ['folder'] }, synced), {});
+  assert.deepEqual(greyedOut(entries, { rename: ['file'], delete: ['file'], move: ['file'], copy: ['file'] }, synced),
+    { rename: '同期元で管理されています', delete: '同期元で管理されています', move: '同期元で管理されています' });
+  assert.deepEqual(greyedOut(entries, { delete: ['nested'] }, synced), { delete: '同期元で管理されています' });
+  assert.deepEqual(greyedOut(entries, { parent: 'target', clipboard: { action: 'move', ids: ['folder'] } }, synced), {});
+  assert.deepEqual(greyedOut(entries, { parent: 'target', clipboard: { action: 'move', ids: ['file'] } }, synced),
+    { paste: '同期元で管理されています' });
 });
 
 test('uploading stays available when only new files are refused, because replacing a file is a different operation', () => {

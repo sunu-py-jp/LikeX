@@ -144,6 +144,35 @@ test('entry menus in the list, the row actions and the tree disable refused oper
     { 切り取り: false, 名前を変更: false, 削除: false });
 });
 
+test('a folder keeps its operations when what it holds refuses only being named itself', async t => {
+  const named = { allowed: false, message: '同期元で管理されています', appliesTo: ['direct'] };
+  const view = await mount(t, { getEntryPermissions: target => target.id === 'inside' ? { rename: named, move: named, delete: named } : undefined });
+  const whole = { 切り取り: false, 移動先を選択: false, 名前を変更: false, 削除: false };
+  await change(() => view.current.setSelected(['fixed']));
+  assert.deepEqual(toolbarState(view), all(toolbarNames, false));
+  const inMore = ['切り取り', '名前の変更', '移動先を選択', '削除'];
+  assert.deepEqual(disabledIn(more(view), inMore), all(inMore, false));
+  for (const menu of [contextMenu(view, 'fixed'), contextMenu(view, 'fixed', true), rowMenu(view, 'Fixed')])
+    assert.deepEqual(disabledIn(menu, Object.keys(whole)), whole);
+
+  await change(() => view.current.navigate('fixed'));
+  const held = { 開く: false, コピー: false, 切り取り: true, 移動先を選択: true, コピー先を選択: false, 名前を変更: true, 削除: true };
+  for (const menu of [contextMenu(view, 'inside'), rowMenu(view, 'Inside.txt')])
+    assert.deepEqual(disabledIn(menu, Object.keys(held)), held);
+  await change(() => view.current.setSelected(['inside']));
+  assert.deepEqual(toolbarState(view), { 切り取り: true, コピー: false, 名前の変更: true, 削除: true });
+  assert.equal(toolbar(view, '削除').props.title, '同期元で管理されています');
+  await change(() => {
+    assert.equal(view.current.startRename(['inside']), false);
+    assert.equal(view.current.act('delete', ['inside']), false);
+    assert.equal(view.current.copyToClipboard('move', ['inside']), false);
+  });
+  assert.equal(view.current.dirty, false);
+  // The folder is removed as a whole, and what it holds with it.
+  await change(() => { assert.equal(view.current.act('delete', ['fixed']), true); });
+  assert.deepEqual(view.current.entries.filter(item => item.id === 'fixed' || item.id === 'inside'), []);
+});
+
 test('a context menu on a selected row answers for the whole selection', async t => {
   const view = await mount(t);
   await change(() => view.current.setSelected(['file', 'locked']));

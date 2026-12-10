@@ -8,15 +8,20 @@ export type ExplorerEntryOperation =
   | "overwrite" | "createFile" | "createFolder" | "upload" | "save";
 
 /**
- * The uses of an entry that a denial covers: the entry is operated on itself (also as part
- * of an operated folder), it directly receives created, uploaded, moved or copied entries,
- * or the operated entry or receiving folder is somewhere below it.
+ * The uses of an entry that a denial covers: the entry is operated on itself, whether the
+ * operation names it or takes it along with a folder above it ("self"), or only when the
+ * operation names it ("direct"); it directly receives created, uploaded, moved or copied
+ * entries; or the operated entry or receiving folder is somewhere below it.
  */
-export type ExplorerEntryPermissionScope = "self" | "destination" | "descendants";
+export type ExplorerEntryPermissionScope = "self" | "direct" | "destination" | "descendants";
 export type ExplorerEntryPermission = boolean | Readonly<{
   allowed: boolean;
   message?: string;
-  /** Limits a denial to these uses. Omitted: all of them, so a folder's denial covers everything below it. */
+  /**
+   * Limits a denial to these uses. Omitted: all of them, so a folder's denial covers everything
+   * below it. "direct" alone leaves the entry free to go along with a folder that is renamed,
+   * moved, copied, deleted or downloaded as a whole.
+   */
   appliesTo?: readonly ExplorerEntryPermissionScope[];
 }>;
 /** Omitted operations are allowed. A denial can supply the host's own message. */
@@ -64,7 +69,11 @@ const operationLabels: Record<ExplorerEntryOperation, string> = {
   createFolder: "フォルダの作成", upload: "アップロード", save: "保存",
 };
 
-const permissionScopes: readonly ExplorerEntryPermissionScope[] = ["self", "destination", "descendants"];
+const permissionScopes: readonly ExplorerEntryPermissionScope[] = ["self", "direct", "destination", "descendants"];
+/** How one operation uses an entry. Going along with an operated folder is only ever part of "self". */
+type Use = "direct" | "carried" | "destination" | "descendants";
+const covers = (scope: ExplorerEntryPermissionScope, uses: ReadonlySet<Use>): boolean =>
+  scope === "self" ? uses.has("direct") || uses.has("carried") : uses.has(scope);
 /** Creating and uploading always act on the folder that receives the new entries. */
 const additions: ReadonlySet<ExplorerEntryOperation> = new Set(["createFile", "createFolder", "upload"]);
 /** Operating on a folder in these ways reaches everything below it. */
@@ -144,11 +153,11 @@ function* refusals(
 ): Generator<ExplorerEntryPermissionDenial, void, void> {
   const index = getEntryIndex(entries);
   // For each entry: the operations to check, and the uses in which the entry is consulted for them.
-  const pending = new Map<string, Map<ExplorerEntryOperation, Set<ExplorerEntryPermissionScope>>>();
+  const pending = new Map<string, Map<ExplorerEntryOperation, Set<Use>>>();
   const expanded = new Map<string, Set<string>>();
   const asked = new Set<ExplorerEntryOperation>();
   let added = 0;
-  const add = (id: string, operation: ExplorerEntryOperation, scope: ExplorerEntryPermissionScope) => {
+  const add = (id: string, operation: ExplorerEntryOperation, scope: Use) => {
     const path = new Set<string>();
     let current = id;
     for (;;) {
@@ -156,8 +165,8 @@ function* refusals(
       path.add(current);
       const entry = index.byId.get(current);
       if (current !== "root" && !entry) throw new Error("操作する項目が見つかりません");
-      const operations = pending.get(current) ?? new Map<ExplorerEntryOperation, Set<ExplorerEntryPermissionScope>>();
-      const scopes = operations.get(operation) ?? new Set<ExplorerEntryPermissionScope>();
+      const operations = pending.get(current) ?? new Map<ExplorerEntryOperation, Set<Use>>();
+      const scopes = operations.get(operation) ?? new Set<Use>();
       // An entry consulted in a scope already has all its ancestors consulted for what is below them.
       if (scopes.has(scope)) return;
       scopes.add(scope);
@@ -174,7 +183,7 @@ function* refusals(
     const addition = additions.has(check.operation);
     if (check.destination && !addition && check.operation !== "move" && check.operation !== "copy")
       throw new Error("対応していない操作です");
-    const scope = addition || check.destination ? "destination" : "self";
+    const scope: Use = addition || check.destination ? "destination" : "direct";
     asked.add(check.operation);
     add(check.id, check.operation, scope);
     if (check.recursive) {
@@ -191,7 +200,8 @@ function* refusals(
         // Every operation walks a folder in the same order, so each stops at the same entry.
         if (!pending.has(id) && ++added > below) break;
         visited.add(id);
-        add(id, check.operation, scope);
+        // Below the entry that the check names, entries are operated on because it is.
+        add(id, check.operation, scope === "direct" && id !== check.id ? "carried" : scope);
         // What a link shows is not part of the listing: operating on the link does not reach into it.
         if (linked) continue;
         for (const child of index.childrenByParent.get(id) ?? []) descendants.push(child.id);
@@ -228,7 +238,7 @@ function* refusals(
         const permission = permissions?.[operation];
         if (!refuses(permission)) continue;
         const appliesTo = typeof permission === "object" ? permission.appliesTo : undefined;
-        if (appliesTo && !appliesTo.some(scope => scopes.has(scope))) continue;
+        if (appliesTo && !appliesTo.some(scope => covers(scope, scopes))) continue;
         const message = typeof permission === "object" && permission.message?.trim()
           ? permission.message : `${label}の${operationLabels[operation]}は許可されていません`;
         yield { entryId: id, operation, message };
@@ -307,7 +317,8 @@ function sameContent(before: ExplorerEntry, after: ExplorerEntry): boolean {
 
 /**
  * Derive checks against the before tree for net changes (including upload results).
- * Creation inside new folders checks the nearest pre-existing destination.
+ * Creation inside new folders checks the nearest pre-existing destination. A deleted
+ * folder is one check, which takes along what the before tree holds below it.
  * Copy sources and upload intent require their action checks as well: net changes
  * alone cannot distinguish a copied entry from another newly created entry.
  */
@@ -329,8 +340,28 @@ export function checksForExplorerChanges(
     }
     return parent;
   };
+  // A deleted folder takes along what was in it: its check reaches those entries, and what a
+  // link holds is not reached. A chain that does not end is left to each entry's own check.
+  const deletedParent = (entry: ExplorerEntry): ExplorerEntry | undefined => {
+    const parent = previous.get(entry.parent);
+    return parent && !current.has(parent.id) && parent.linked !== true ? parent : undefined;
+  };
+  const ends = new Map<string, boolean>();
+  const chainEnds = (entry: ExplorerEntry): boolean => {
+    const trail = new Set<string>();
+    let result = true;
+    for (let at: ExplorerEntry | undefined = entry; at; at = deletedParent(at)) {
+      const known = ends.get(at.id);
+      if (known !== undefined) { result = known; break; }
+      if (trail.has(at.id)) { result = false; break; }
+      trail.add(at.id);
+    }
+    for (const id of trail) ends.set(id, result);
+    return result;
+  };
   for (const entry of before) {
-    if (!current.has(entry.id)) checks.push({ id: entry.id, operation: "delete", recursive: true });
+    if (current.has(entry.id) || (deletedParent(entry) && chainEnds(entry))) continue;
+    checks.push({ id: entry.id, operation: "delete", recursive: true });
   }
   for (const entry of after) {
     const original = previous.get(entry.id);
