@@ -1,5 +1,6 @@
 import type {
-  ExplorerAction, ExplorerAttributeValue, ExplorerContextMenuItem, ExplorerContextMenuPlacement, ExplorerContextMenuProvider,
+  ExplorerAction, ExplorerAddItem, ExplorerAddItemAction, ExplorerAddItemContext, ExplorerAddItemPart, ExplorerAddItemProvider,
+  ExplorerAddItemSource, ExplorerAttributeValue, ExplorerContextMenuItem, ExplorerContextMenuPlacement, ExplorerContextMenuProvider,
   ExplorerEntry, ExplorerEntryAttributes, ExplorerEvent, ExplorerExternalDropContext, ExplorerExternalDropOptions,
   ExplorerHeaderAction, ExplorerHeaderButton, ExplorerHeaderDropdown, ExplorerHeaderItem, ExplorerHeaderItemContext,
   ExplorerHeaderItemPlacement, ExplorerHeaderItemProvider, ExplorerItemInfo, ExplorerPickerProps, ExplorerPopupProps, ExplorerProps,
@@ -85,6 +86,54 @@ export const invalidHeaderPlacement: ExplorerHeaderButton = { id: "x", label: "x
 export const asyncHeaderProvider: ExplorerHeaderItemProvider = async () => [];
 // @ts-expect-error The read-only picker has no host commands.
 export const pickerHeader: ExplorerPickerProps = { initialEntries: [], onConfirm() {}, getHeaderItems: headerProvider };
+
+// ---- Additions: the host's own sources beside "ファイルを選択" and "フォルダを選択" ----
+
+export const connect: ExplorerAddItemAction = { label: "連携", title: "外部サービスに接続します",
+  async onSelect(context: ExplorerAddItemContext, operation) {
+    const signal: AbortSignal = operation.signal;
+    void [signal, context.source, context.parentId, context.container];
+  } };
+export const fromService: ExplorerAddItem = { id: "external", label: "外部サービスから追加", disabled: true, title: "連携すると使えます", action: connect,
+  onSelect(context, operation) {
+    const parent: string = context.parentId;
+    const place: ExplorerAddItemSource = context.source;
+    const names: readonly string[] = context.getEntries().map(entry => entry.name);
+    void [place, names, operation.requestId, context.location.path, context.tabId, context.windowId, context.features.uploadFiles, context.readFile];
+    return { description: "外部サービスのファイルを追加します", change: { type: "action", action: { action: "createFile", name: "取り込み.txt", parent } } };
+  } };
+export const fromTemplate: ExplorerAddItem = { id: "template", label: "テンプレートから追加", async onSelect() {} };
+export const addProvider: ExplorerAddItemProvider = context => context.readOnly ? [] : [fromService, fromTemplate];
+export const addProps = { initialEntries: [], getAddItems: addProvider, getHeaderItems: headerProvider, getContextMenuItems: menuProvider } satisfies ExplorerProps;
+export const addPopup = { ...addProps, renderTrigger: () => null } satisfies ExplorerPopupProps;
+export function addEvents(event: ExplorerEvent) {
+  if (event.type !== "context-menu" || !event.part) return;
+  const part: ExplorerAddItemPart = event.part;
+  const place: "header" | ExplorerAddItemSource | undefined = event.source;
+  return [part, place, event.itemId];
+}
+// @ts-expect-error Additions go to a folder: there is no clicked target.
+export const addTarget = (context: ExplorerAddItemContext) => context.target;
+// @ts-expect-error Nor a selection; the list is available through getEntries.
+export const addSelection = (context: ExplorerAddItemContext) => context.selectedEntries;
+// @ts-expect-error The side action reports nothing back: it never changes the draft.
+export const changingAction: ExplorerAddItemAction = { label: "連携", onSelect: () => ({ change: { type: "action", action: { action: "create", name: "案件" } } }) };
+// @ts-expect-error A side action needs a visible label.
+export const unnamedAction: ExplorerAddItemAction = { onSelect() {} };
+// @ts-expect-error An addition has no dropdown of its own, and no placement: the three places are fixed.
+export const placedAddition: ExplorerAddItem = { id: "x", label: "x", placement: "create", onSelect() {} };
+// @ts-expect-error The provider is synchronous; work belongs in onSelect.
+export const asyncAddProvider: ExplorerAddItemProvider = async () => [];
+// @ts-expect-error The places are a closed union.
+export const invalidSource: ExplorerAddItemSource = "sidebar";
+// @ts-expect-error The read-only picker adds nothing.
+export const pickerAdd: ExplorerPickerProps = { initialEntries: [], onConfirm() {}, getAddItems: addProvider };
+export function readonlyAddition(item: ExplorerAddItem, context: ExplorerAddItemContext) {
+  // @ts-expect-error The list is a snapshot of one render.
+  item.disabled = true;
+  // @ts-expect-error The destination was fixed when the menu was drawn.
+  context.parentId = "root";
+}
 
 // ---- Drops from the host's own elements ----
 

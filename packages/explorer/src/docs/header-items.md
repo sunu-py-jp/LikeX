@@ -12,6 +12,8 @@
 
 標準のボタンやメニュー項目を個別に隠す・並べ替える機能ではありません。標準の操作は従来どおり [`features`](./configuration.md) と [`getEntryPermissions`](./entry-permissions.md) で制御します。
 
+標準の「ファイルを追加」のドロップダウンの中に項目を足す場合は、[`getAddItems`](./add-items.md) を使います。「ファイルを選択」「フォルダを選択」の後ろに表示し、同じ項目を空白の右クリックメニューと空のフォルダの「追加」にも表示します。`getHeaderItems` と併用できます。
+
 ```tsx
 import { Download, History, Share2 } from "lucide-react";
 import { Explorer, type ExplorerHeaderItemProvider } from "@likex/explorer";
@@ -118,16 +120,16 @@ const getHeaderItems: ExplorerHeaderItemProvider = context => [{
 
 次の間は、`disabled` の指定にかかわらず追加項目をすべて無効にします。
 
-- 追加項目（ヘッダー・右クリックメニュー）の処理を実行している間
+- 追加項目（ヘッダー・右クリックメニュー・[「追加」の項目と補助ボタン](./add-items.md)）の処理を実行している間
 - 保存中、再読み込み中
 
-同じワークスペースで並行して実行できる追加項目は1件です。右クリックメニューの追加項目とも共有します。
+同じワークスペースで並行して実行できる追加項目は1件です。右クリックメニューの追加項目、「追加」の項目とも共有します。
 
 ## 表示設定・イベントとの関係
 
 - `ui={{ contextMenu: false }}` は右クリックメニューだけを隠します。ヘッダーの追加項目には影響しません。
 - 選択専用の `ExplorerPicker` / `ExplorerPickerDialog` は `getHeaderItems` を受け取りません。
-- `onEvent` には右クリックメニューと同じ `type: "context-menu"` を通知し、ヘッダーからの実行には `source: "header"` を付けます。`status`・`requestId`・`itemId`・`label` は[共通](./events.md)です。変更を反映した場合は通常の `change`・`upload`・`edit-mode` も発火します。
+- `onEvent` には右クリックメニューと同じ `type: "context-menu"` を通知し、ヘッダーからの実行には `source: "header"` を付けます。「ファイルを追加」の中の [`getAddItems`](./add-items.md) の項目も `source: "header"` ですが、そちらには `part`（`"item"` / `"action"`）が付きます。`getHeaderItems` の項目には `part` が付かないため、`part` の有無で区別できます。`status`・`requestId`・`itemId`・`label` は[共通](./events.md)です。変更を反映した場合は通常の `change`・`upload`・`edit-mode` も発火します。
 
 ```ts
 onEvent={event => {

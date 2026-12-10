@@ -3,8 +3,12 @@
 import { useLayoutEffect, useRef } from "react";
 import { useExplorerDom } from "./explorer-dom-context";
 
-/** Start host actions only after Radix has released the closing menu's focus scope. */
-export function useMenuActionHandoff() {
+/**
+ * Start host actions only after Radix has released the closing menu's focus scope.
+ * A menu opened by a button passes it as `trigger`: a pressed button opens its menu before it takes
+ * the focus, so the focus to return to cannot be read from the document then.
+ */
+export function useMenuActionHandoff(trigger?: { readonly current: HTMLElement | null }) {
   const { document: ownerDocument, dialogContainer } = useExplorerDom();
   const pending = useRef<(() => void) | null>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -35,7 +39,7 @@ export function useMenuActionHandoff() {
     // cannot then lose focus to the menu's trigger restoration or focus trap.
     queueMicrotask(() => {
       if (!mounted.current || generation.current !== revision || ownerDocument?.defaultView?.closed) return;
-      const prior = previousFocus.current;
+      const prior = trigger?.current ?? previousFocus.current;
       const target = prior?.isConnected && !prior.matches(":disabled,[inert]") ? prior : dialogContainer;
       target?.focus({ preventScroll: true });
       action();

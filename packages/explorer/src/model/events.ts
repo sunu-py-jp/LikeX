@@ -9,6 +9,13 @@ import type { ExplorerFolderLoadEvent } from "./folder-loading";
 import type { ExplorerLinkedOperationEvent } from "./linked-folders";
 import { notifyHost, type EventHandler, type ContextMenuExecutionEvent } from "../core";
 
+// The places and parts of getAddItems are declared here, with the event that reports them: this module
+// stays free of React, and the definition of an addition, which carries an icon, does not.
+/** Where the additions are offered: the header's add button, the empty-space menu or the empty folder's add button. */
+export type ExplorerAddItemSource = "header" | "context-menu" | "empty-state";
+/** Which control of an addition's row was pressed: the addition itself or its side action. */
+export type ExplorerAddItemPart = "item" | "action";
+
 export type ExplorerLocationInfo =
   | Readonly<{ kind: "folder"; id: string; name: string; path: string }>
   | Readonly<{ kind: "favorites" | "recent"; id: null; name: string; path: null }>;
@@ -72,8 +79,9 @@ export type ExplorerDownloadRequest = ExplorerItemInfo;
 type DownloadEventContext = Readonly<{ requestId?: string; external?: boolean }>;
 
 export type ExplorerViewEvent =
-  // "header" marks an item of getHeaderItems; context-menu items leave the source out.
-  | (ContextMenuExecutionEvent & Readonly<{ source?: "header" }>)
+  // Without a source: an item of getContextMenuItems. "header" without a part: an item of getHeaderItems.
+  // With a part: an addition of getAddItems or its side action, pressed in the place named by the source.
+  | (ContextMenuExecutionEvent & Readonly<{ source?: "header" | ExplorerAddItemSource; part?: ExplorerAddItemPart }>)
   | Readonly<{ type: "window"; action: "detach" | "reattach" | "close" | "blocked"; windowId: string; tabIds: readonly string[]; sourceWindowId?: string; message?: string }>
   | Readonly<{ type: "navigate"; location: ExplorerLocationInfo }>
   | Readonly<{ type: "selection"; ids: readonly string[]; entries: readonly ExplorerItemInfo[] }>
