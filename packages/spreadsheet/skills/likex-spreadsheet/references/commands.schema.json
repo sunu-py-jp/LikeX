@@ -3102,6 +3102,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "parallelogram",
@@ -3128,9 +3131,9 @@
         "flowChartManualInput",
         "flowChartManualOperation",
         "flowChartMerge",
+        "arrow",
         "leftRightUpArrow",
         "rectangle",
-        "arrow",
         "roundedRectangle",
         "rightTriangle"
       ]
@@ -3355,6 +3358,10 @@
         "stroke": {
           "type": "string"
         },
+        "bends": {
+          "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends",
+          "description": "Fixed corners of an elbow, such as those of an imported Excel connector. Omitted chooses the route automatically."
+        },
         "routing": {
           "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_routing",
           "description": "Two-endpoint routing. Omitted means straight; elbow is recalculated from current targets."
@@ -3522,6 +3529,59 @@
         "bottomLeft",
         "topLeft"
       ]
+    },
+    "SpreadsheetCommand_44_payload_drawing_1_bends": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "SpreadsheetCommand_44_payload_drawing_1_bends_axis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "SpreadsheetCommand_44_payload_drawing_1_bends_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends_positions_item"
+      }
+    },
+    "SpreadsheetCommand_44_payload_drawing_1_bends_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
+      ],
+      "additionalProperties": false
     },
     "SpreadsheetCommand_44_payload_drawing_1_routing": {
       "enum": [
@@ -3830,6 +3890,10 @@
         "routing": {
           "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_routing"
         },
+        "bends": {
+          "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends",
+          "description": "Fixed corners of an elbow; omitted uses the automatic route."
+        },
         "stroke": {
           "type": "string"
         },
@@ -3878,6 +3942,9 @@
         "routing": {
           "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_routing"
         },
+        "bends": {
+          "$ref": "#/$defs/SpreadsheetCommand_47_bends"
+        },
         "startArrow": {
           "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_startArrow"
         },
@@ -3891,6 +3958,16 @@
         "drawingId"
       ],
       "additionalProperties": false
+    },
+    "SpreadsheetCommand_47_bends": {
+      "anyOf": [
+        {
+          "const": null
+        },
+        {
+          "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends"
+        }
+      ]
     },
     "SpreadsheetCommand_48": {
       "type": "object",
@@ -4122,6 +4199,10 @@
         },
         "anchor": {
           "$ref": "#/$defs/SpreadsheetCommand_48_patch_anchor"
+        },
+        "bends": {
+          "$ref": "#/$defs/SpreadsheetCommand_49_patch_bends",
+          "description": "null returns an elbow to its automatic route."
         }
       },
       "additionalProperties": false
@@ -4209,6 +4290,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "parallelogram",
@@ -4235,9 +4319,9 @@
         "flowChartManualInput",
         "flowChartManualOperation",
         "flowChartMerge",
+        "arrow",
         "leftRightUpArrow",
         "rectangle",
-        "arrow",
         "roundedRectangle",
         "rightTriangle"
       ]
@@ -4263,6 +4347,63 @@
         "top",
         "right",
         "bottom"
+      ],
+      "additionalProperties": false
+    },
+    "SpreadsheetCommand_49_patch_bends": {
+      "anyOf": [
+        {
+          "const": null
+        },
+        {
+          "$ref": "#/$defs/SpreadsheetCommand_49_patch_bends_2"
+        }
+      ]
+    },
+    "SpreadsheetCommand_49_patch_bends_2": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/SpreadsheetCommand_44_payload_drawing_1_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpreadsheetCommand_49_patch_bends_2_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "SpreadsheetCommand_49_patch_bends_2_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpreadsheetCommand_49_patch_bends_2_positions_item"
+      }
+    },
+    "SpreadsheetCommand_49_patch_bends_2_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
       ],
       "additionalProperties": false
     },

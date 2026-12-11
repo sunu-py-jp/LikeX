@@ -2,6 +2,7 @@ import type { SpreadsheetSheet, SpreadsheetDrawingTextStyle } from "../model/typ
 import type { ImportContext } from "./types";
 import { styleColor } from "./styles";
 import { adjusted, omitted } from "./worksheet-shared";
+import { applyOfficeColorTransforms } from "../ooxml";
 import { child, children, localName, textContent, spreadsheetText, type XmlNode } from "./xml";
 import { finiteNumber } from "./drawing-geometry";
 import { normalizeDrawingRotation } from "../model/drawing-transform";
@@ -39,8 +40,9 @@ export function drawingColor(node: XmlNode | undefined, context: ImportContext):
       result = `#${components.map(value => Math.round(value * 255 / 100000).toString(16).padStart(2, "0")).join("")}`;
   }
   if (!result) return;
-  const modifiers = color.children.filter(item => localName(item.name) !== "alpha");
-  if (modifiers.length) context.warn({ code: "adjusted", message: "図形の色の濃淡・色変換を基本色へ近似しました" });
+  const transformed = applyOfficeColorTransforms(result, color.children);
+  result = transformed.color;
+  if (transformed.unsupported) context.warn({ code: "adjusted", message: "図形の色の未対応の色変換を省略しました" });
   const alpha = finiteNumber(child(color, "alpha")?.attributes.val);
   if (alpha !== undefined && alpha >= 0 && alpha < 100000) result += Math.round(alpha * 255 / 100000).toString(16).padStart(2, "0");
   return result;

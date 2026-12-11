@@ -907,6 +907,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "rtTriangle",
@@ -973,6 +976,10 @@
         },
         "connectors": {
           "$ref": "#/$defs/DocumentCanvasAttributes_connectors"
+        },
+        "position": {
+          "$ref": "#/$defs/DocumentImageNode_attrs_position",
+          "description": "Takes the canvas out of the text, over which it then lies without its white sheet."
         }
       },
       "additionalProperties": false
@@ -1061,6 +1068,10 @@
         "routing": {
           "$ref": "#/$defs/DocumentCanvasConnector_routing"
         },
+        "bends": {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends",
+          "description": "Only routing \"elbow\". Keeps these corners, relative to the two ends, instead of choosing a route; omitted means automatic corners."
+        },
         "stroke": {
           "type": "string"
         },
@@ -1133,6 +1144,59 @@
         "straight",
         "elbow"
       ]
+    },
+    "DocumentCanvasConnector_bends": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DocumentCanvasConnector_bends_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentCanvasConnector_bends_axis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "DocumentCanvasConnector_bends_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DocumentCanvasConnector_bends_positions_item"
+      }
+    },
+    "DocumentCanvasConnector_bends_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
+      ],
+      "additionalProperties": false
     },
     "DocumentCanvasConnector_startArrow": {
       "enum": [

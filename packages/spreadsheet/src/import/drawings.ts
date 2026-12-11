@@ -1,4 +1,4 @@
-import { readOfficeConnectorShapeTag, readOfficeConnectorCornerRadiusRatio, readOfficeElbowConnectorEndpoints } from "../ooxml";
+import { readOfficeConnectorShapeTag, readOfficeConnectorCornerRadiusRatio, readOfficeElbowConnectorEndpoints, readOfficeBentConnector } from "../ooxml";
 import { connectorLocalToWorld } from "../model/core-connectors";
 import { withLinePoints } from "../model/lines";
 import { isSpreadsheetShapeKind } from "../model/shapes";
@@ -128,8 +128,7 @@ export async function readWorksheetDrawings(node: XmlNode, initial: SpreadsheetS
         if (linear) {
           const preset = child(properties, "prstGeom")?.attributes.prst;
           const elbow = !!elbowEndpoints || /^bentConnector[2-5]$/.test(preset ?? "");
-          if (elbow && !elbowEndpoints) adjusted(context, sheet, "折れ線の経由点を接続先に追従する自動経路へ変更しました");
-          else if (!elbow && preset !== "line" && preset !== "straightConnector1") adjusted(context, sheet, "未対応の曲線の接続線を始点と終点を結ぶ直線へ変更しました");
+          if (!elbow && preset !== "line" && preset !== "straightConnector1") adjusted(context, sheet, "未対応の曲線の接続線を始点と終点を結ぶ直線へ変更しました");
           const content = drawingText(child(object, "txBody"), context, sheet, child(child(object, "style"), "fontRef"));
           const textOrientation = drawingTextRotation(child(object, "txBody"), context, sheet, !!common.flipY);
           Object.assign(content, textOrientation);
@@ -141,6 +140,8 @@ export async function readWorksheetDrawings(node: XmlNode, initial: SpreadsheetS
             end: connectorLocalToWorld({ x: elbowEndpoints.end.x * endpointFrame.width, y: elbowEndpoints.end.y * endpointFrame.height }, transformBox),
           } : standardEndpoints;
           const endpoints = nativeFrame && !anchoredLineFrame ? { start: rebase.point(sourceEndpoints.start), end: rebase.point(sourceEndpoints.end) } : sourceEndpoints;
+          const bends = elbow && !elbowEndpoints ? readOfficeBentConnector(child(properties, "prstGeom"), endpoints.start, endpoints.end, rotation) : undefined;
+          if (elbow && !elbowEndpoints && !bends) adjusted(context, sheet, "折れ線の経由点を接続先に追従する自動経路へ変更しました");
           const nonvisual = child(child(object, "nvCxnSpPr"), "cNvCxnSpPr");
           const line = child(properties, "ln");
           let lineSheet = grow(sheet, anchor.row, anchor.column);
@@ -156,7 +157,7 @@ export async function readWorksheetDrawings(node: XmlNode, initial: SpreadsheetS
             shape: nativeLine && (startArrow !== "none" || endArrow !== "none") ? "arrow" : "line",
             fill: nativeLine ? drawingFill(properties, drawingColor(child(style, "fillRef"), context) ?? "transparent", context, sheet) : "transparent",
             stroke: drawingFill(line, drawingColor(child(style, "lnRef"), context) ?? "#000000", context, sheet), strokeWidth: originalStroke,
-            ...content, ...(elbow ? { routing: "elbow" as const } : {}), startArrow, endArrow }, endpoints);
+            ...content, ...(elbow ? { routing: "elbow" as const } : {}), ...(bends ? { bends } : {}), startArrow, endArrow }, endpoints);
           pending.push({ drawingId: drawing.id, label: objectLabel, scope: relation.target, points: endpoints, start: child(nonvisual, "stCxn"), end: child(nonvisual, "endCxn") });
           if (child(line, "prstDash")?.attributes.val && child(line, "prstDash")!.attributes.val !== "solid") adjusted(context, sheet, "線の破線を実線へ変更しました");
         } else if (localName(object.name) === "pic") {

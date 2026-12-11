@@ -453,9 +453,11 @@ CLIは処理概要のJSONを標準出力へ返す。共通情報は `ok`, `kind`
 
 ### 直線・接続線
 
-新しい線は `lines.insert { sheetId, start, end, routing?, startArrow?, endArrow?, stroke?, strokeWidth? }`、更新は `lines.update { sheetId, drawingId, start?, end?, routing?, startArrow?, endArrow? }`。端点はA1原点のズーム前pxで `{ x, y, binding?: { targetId, port } }`。`binding` は同じシートの線以外の描画IDを指定し、対象の移動・サイズ・回転・反転に追従する。`port` は `top|topRight|right|bottomRight|bottom|bottomLeft|left|topLeft`。上下左右・四隅の方向にある実輪郭上の点なので、三角形や楕円は外接矩形の角と異なる。
+新しい線は `lines.insert { sheetId, start, end, routing?, bends?, startArrow?, endArrow?, stroke?, strokeWidth? }`、更新は `lines.update { sheetId, drawingId, start?, end?, routing?, bends?, startArrow?, endArrow? }`。端点はA1原点のズーム前pxで `{ x, y, binding?: { targetId, port } }`。`binding` は同じシートの線以外の描画IDを指定し、対象の移動・サイズ・回転・反転に追従する。`port` は `top|topRight|right|bottomRight|bottom|bottomLeft|left|topLeft`。上下左右・四隅の方向にある実輪郭上の点なので、三角形や楕円は外接矩形の角と異なる。
 
-`routing: "elbow"` は自動で直角に曲がる接続線、`"straight"` または新規時の省略は直線。接続先の移動・サイズ・回転や行列変更で経路を再計算する。途中の経由点は指定しない。
+`routing: "elbow"` は自動で直角に曲がる接続線、`"straight"` または新規時の省略は直線。接続先の移動・サイズ・回転や行列変更で経路を再計算する。
+
+曲がる位置を固定する場合は `bends: { axis: "horizontal" | "vertical", positions: [{ ratio, offset? }] }` を `routing: "elbow"` と合わせて指定する。`axis` は始点から出る向き、`positions`（0〜3件）は途中の区間の位置。1件目は `axis` の方向、2件目はもう一方の方向と交互に続く。`ratio` は始点0〜終点1の割合、端点の外側は `ratio` を0か1にして `offset`（px）を加える。中央で2回曲がる横向きの線は `{ "axis": "horizontal", "positions": [{ "ratio": 0.5 }] }`。`lines.update` で `bends` を省略すると維持し、`null` で自動に戻す。`routing: "straight"` へ変えると消える。接続先を横切る位置になった間は自動経路で表示する。
 
 端点省略は維持、`binding` を省略して `x/y` を送ればその端だけ接続解除。矢印は `none|triangle|openArrow|diamond|oval|stealth`。線の位置はこのAPIだけで編集し、`shapes.update` の `width/height/rotation/anchor/flipX/flipY` を使わない。太いブロック矢印は `shapes.insert` の `rightArrow` / `leftArrow` で別図形。
 

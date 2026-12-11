@@ -1,4 +1,4 @@
-import type { ConnectorEndpoint, ConnectorArrowhead } from "./core-connectors";
+import type { ConnectorEndpoint, ConnectorArrowhead, ConnectorBends } from "./core-connectors";
 import type { OfficeShapePreset } from "./core-office-shapes";
 /** Standard .dcon files contain this JSON model; measurements use mm, except image pixels and font points. */
 export type DocumentAlignment = "left" | "center" | "right" | "justify";
@@ -75,18 +75,24 @@ export type DocumentShapeNode = { type: "shape"; attrs: DocumentShapeAttributes 
 /** Canvas coordinates use pixels. Bindings always reference a shape in the same canvas. */
 export type DocumentCanvasShape = Omit<DocumentShapeAttributes, "id" | "position"> & { id: string; x: number; y: number };
 export type DocumentCanvasConnector = { id: string; start: ConnectorEndpoint; end: ConnectorEndpoint;
-  routing?: "straight" | "elbow"; stroke?: string; strokeWidth?: number; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead };
+  routing?: "straight" | "elbow";
+  /** Only routing "elbow". Keeps these corners, relative to the two ends, instead of choosing a route; omitted means automatic corners. */
+  bends?: ConnectorBends;
+  stroke?: string; strokeWidth?: number; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead };
 export type DocumentCanvasAttributes = { id?: string | null; width?: number; height?: number;
-  shapes?: DocumentCanvasShape[]; connectors?: DocumentCanvasConnector[] };
+  shapes?: DocumentCanvasShape[]; connectors?: DocumentCanvasConnector[];
+  /** Takes the canvas out of the text, over which it then lies without its white sheet. */
+  position?: DocumentBlockPosition | null };
 export type DocumentCanvasNode = { type: "drawing_canvas"; attrs: DocumentCanvasAttributes };
 export type DocumentCanvasCommand =
   | ({ type: "canvas.insert"; at: number } & Omit<DocumentCanvasAttributes, "id">)
-  | { type: "canvas.update"; id: string; width?: number; height?: number }
+  | { type: "canvas.update"; id: string; width?: number; height?: number; position?: DocumentBlockPosition | null }
   | { type: "canvas.shape.insert"; canvasId: string; shape: Omit<DocumentCanvasShape, "id"> & { id?: string } }
   | { type: "canvas.shape.update"; canvasId: string; id: string; patch: Partial<Omit<DocumentCanvasShape, "id">> }
   | { type: "canvas.shape.delete"; canvasId: string; id: string }
   | { type: "canvas.connector.insert"; canvasId: string; connector: Omit<DocumentCanvasConnector, "id"> & { id?: string } }
-  | { type: "canvas.connector.update"; canvasId: string; id: string; patch: Partial<Omit<DocumentCanvasConnector, "id">> }
+  /** bends: null returns to automatic corners; leaving the elbow routing drops them. */
+  | { type: "canvas.connector.update"; canvasId: string; id: string; patch: Partial<Omit<DocumentCanvasConnector, "id" | "bends">> & { bends?: ConnectorBends | null } }
   | { type: "canvas.connector.delete"; canvasId: string; id: string };
 export type DocumentPageBreakNode = { type: "page_break"; attrs?: { id?: string | null } };
 export type DocumentBlock = DocumentParagraphNode | DocumentHeadingNode | DocumentListNode | DocumentTableNode | DocumentImageNode | DocumentShapeNode | DocumentCanvasNode | DocumentPageBreakNode;

@@ -52,7 +52,7 @@ node "$skill_dir/scripts/document.mjs" inspect --project "$project_dir" --input 
 
 取得したIDを使って `commands.json` を用意してから実行する。`commands.json` のルートはコマンドの**配列**。`{ "commands": [...] }` ではない。
 
-処理フローなどの接続線は `lines.insert` / `lines.update` の始点・終点で編集する。先に図形を作ってIDを取得し、同シートの対象IDと8方向の `binding.port` で接続する。矩形の幅・高さ・回転で線を編集しない。両端矢印は `startArrow` / `endArrow` で個別設定する。フロー図を直角の線で結ぶ場合は `routing: "elbow"` を指定し、途中の曲がり角は自動計算に任せる。直線は `routing: "straight"` または新規作成時の省略。詳しくは[直線・接続線](references/commands.md#直線接続線)を参照する。
+処理フローなどの接続線は `lines.insert` / `lines.update` の始点・終点で編集する。先に図形を作ってIDを取得し、同シートの対象IDと8方向の `binding.port` で接続する。矩形の幅・高さ・回転で線を編集しない。両端矢印は `startArrow` / `endArrow` で個別設定する。フロー図を直角の線で結ぶ場合は `routing: "elbow"` を指定し、途中の曲がり角は通常は自動計算に任せる。曲がる位置を決めたい場合だけ `bends` を加える。直線は `routing: "straight"` または新規作成時の省略。詳しくは[直線・接続線](references/commands.md#直線接続線)を参照する。
 
 図形の `rotation` と内部の文字の `textRotation` は独立して指定できる。通常は合成した角度で表示し、`textUpright: true` は両方の角度を保持して文字だけ水平にする。`shapes.insert` / `textBoxes.insert` へ直接、更新コマンドでは `patch` へ指定する。SPON・コピー・Undo/Redo・XLSXで保持する。文字を回すために図形の位置やサイズを書き換えない。真の日本語縦書きとは異なる。[図形内の文字回転](../../src/docs/insertions-and-json.md#図形と文字を別々に回転する)
 

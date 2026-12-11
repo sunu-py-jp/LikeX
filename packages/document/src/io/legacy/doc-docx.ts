@@ -95,13 +95,13 @@ export function writeDocPackage(input: DocPackageInput): DocPackage {
     let graphic: string;
     if (object.kind === "picture") graphic = pictureGraphic(imageRelation(`store ${object.store}`, object.image), id, width, height, object.adjusted);
     else {
-      const geometry = object.kind === "group" ? "<a:grpSp/>" : object.preset ? `<a:prstGeom prst="${attribute(object.preset)}"><a:avLst/></a:prstGeom>` : "<a:custGeom/>";
-      const shape = object.kind === "shape" ? object : undefined, lines = shape?.text ? shape.text.split("\n") : [];
+      const geometry = object.kind === "group" ? "<a:grpSp/>" : object.preset ? `<a:prstGeom prst="${attribute(object.preset)}"><a:avLst>${object.ends?.adjustments ?? ""}</a:avLst></a:prstGeom>` : "<a:custGeom/>";
+      const shape = object.kind === "shape" ? object : undefined, ends = shape?.ends, lines = shape?.text ? shape.text.split("\n") : [];
       const paint = (colour: string | undefined) => colour ? `<a:solidFill><a:srgbClr val="${colour}"/></a:solidFill>` : "<a:noFill/>";
       // The text of a text box starts at its top left; the reader centres it and says so.
-      graphic = `<a:graphic><a:graphicData uri="${SHAPE}"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm rot="${Math.round((shape?.rotation ?? 0) * 60_000)}" flipH="${shape?.flipHorizontal ? 1 : 0}" flipV="${shape?.flipVertical ? 1 : 0}">` +
-        `<a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm>${geometry}${paint(shape?.fill)}<a:ln w="${shape?.lineWidth ?? 9525}">${paint(shape?.line)}</a:ln></wps:spPr>` +
-        `<wps:txbx><w:txbxContent>${lines.map(line => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t xml:space="preserve">${text(line)}</w:t></w:r></w:p>`).join("") || "<w:p/>"}</w:txbxContent></wps:txbx>` +
+      graphic = `<a:graphic><a:graphicData uri="${SHAPE}"><wps:wsp>${ends ? "<wps:cNvCnPr/>" : "<wps:cNvSpPr/>"}<wps:spPr><a:xfrm rot="${Math.round((shape?.rotation ?? 0) * 60_000)}" flipH="${shape?.flipHorizontal ? 1 : 0}" flipV="${shape?.flipVertical ? 1 : 0}">` +
+        `<a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm>${geometry}${paint(shape?.fill)}<a:ln w="${shape?.lineWidth ?? 9525}">${paint(shape?.line)}${ends ? `<a:headEnd type="${ends.start}"/><a:tailEnd type="${ends.end}"/>` : ""}</a:ln></wps:spPr>` +
+        `${ends && !lines.length ? "" : `<wps:txbx><w:txbxContent>${lines.map(line => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t xml:space="preserve">${text(line)}</w:t></w:r></w:p>`).join("") || "<w:p/>"}</w:txbxContent></wps:txbx>`}` +
         `<wps:bodyPr${lines.length ? ' anchor="t"' : ""}/></wps:wsp></a:graphicData></a:graphic>`;
     }
     // The anchor keeps where the object stood and how text passed it; the reader decides whether it can show it there.

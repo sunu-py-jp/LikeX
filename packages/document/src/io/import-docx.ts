@@ -1,4 +1,4 @@
-import { readDocxCanvas } from "./docx-canvas";
+import { isDocxConnector, readDocxCanvas, readDocxLine } from "./docx-canvas";
 import { readDocxShape } from "./docx-shapes";
 import { readDocxPosition } from "./docx-position";
 import { normalizeDocument } from "../model/document";
@@ -131,7 +131,8 @@ async function readDocxPackage(archive: OfficePackageArchive, options: DocumentD
       }
       if (name === "pict" || name === "object") { warn("旧形式の図形・埋め込みオブジェクトを省略しました"); return; }
       if (name === "drawing") {
-        const drawing = descendants(node, "wgp").length ? readDocxCanvas(node, warn, theme) : descendants(node, "wsp").length ? readDocxShape(node, warn, theme, place) : descendants(node, "pic").length ? await readImage(node, place) : undefined;
+        const shapes = descendants(node, "wsp"), grouped = shapes.length && descendants(node, "wpc").length || descendants(node, "wgp").length;
+        const drawing = grouped ? readDocxCanvas(node, warn, theme, place) : shapes.length === 1 && isDocxConnector(shapes[0]) ? readDocxLine(node, warn, theme, place) : shapes.length ? readDocxShape(node, warn, theme, place) : descendants(node, "pic").length ? await readImage(node, place) : undefined;
         // A drawing placed on the page stands before the text of its paragraph, which it does not divide.
         if (!drawing?.attrs?.position) flush();
         if (drawing) result.push({ node: drawing }); else warn("未対応の図形・グラフ・SmartArtなどの描画要素を省略しました");

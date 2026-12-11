@@ -68,6 +68,14 @@ export function schemaFromType(checker, rootType, { title, comment, maxItems } =
     return schema.type === 'number' || typeof schema.const === 'number' || schema.enum?.some(value => typeof value === 'number')
       ? { ...schema, ...bounds } : schema;
   };
+  const arrayLength = (property, schema, type, hint) => {
+    const limits = [...new Set(property.getJsDocTags(checker).filter(tag => tag.name === 'maxItems').map(tag => ts.displayPartsToString(tag.text).trim()))];
+    if (!limits.length) return schema;
+    if (limits.length > 1) return fail(type, hint, 'conflicting @maxItems annotations');
+    if (!/^(?:0|[1-9][0-9]{0,8})$/.test(limits[0])) return fail(type, hint, '@maxItems must be one whole number');
+    const target = schema.$ref ? definitions[schema.$ref.split('/').at(-1)] : schema;
+    return target.type === 'array' && target.items ? { ...target, maxItems: Number(limits[0]) } : fail(type, hint, '@maxItems requires an array property');
+  };
   const object = (type, hint) => {
     if (checker.getSignaturesOfType(type, ts.SignatureKind.Call).length ||
       checker.getSignaturesOfType(type, ts.SignatureKind.Construct).length)
@@ -82,6 +90,7 @@ export function schemaFromType(checker, rootType, { title, comment, maxItems } =
       properties[property.name] = visit(propertyType, `${hint}_${property.name}`);
       const bounds = numericBounds(property, propertyType, `${hint}_${property.name}`);
       if (Object.keys(bounds).length) properties[property.name] = withNumericBounds(properties[property.name], bounds);
+      properties[property.name] = arrayLength(property, properties[property.name], propertyType, `${hint}_${property.name}`);
       const description = ts.displayPartsToString(property.getDocumentationComment(checker));
       if (description && properties[property.name] !== false) properties[property.name] = { ...properties[property.name], description };
       if (!(property.flags & ts.SymbolFlags.Optional)) required.push(property.name);

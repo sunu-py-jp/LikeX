@@ -552,6 +552,10 @@
           "$ref": "#/$defs/SpreadsheetShapeDrawing_routing",
           "description": "Two-endpoint routing. Omitted means straight; elbow is recalculated from current targets."
         },
+        "bends": {
+          "$ref": "#/$defs/SpreadsheetShapeDrawing_bends",
+          "description": "Fixed corners of an elbow, such as those of an imported Excel connector. Omitted chooses the route automatically."
+        },
         "startArrow": {
           "$ref": "#/$defs/SpreadsheetShapeDrawing_startArrow",
           "description": "End markers. Legacy shape:arrow defaults its end to triangle; otherwise none."
@@ -681,6 +685,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "parallelogram",
@@ -707,9 +714,9 @@
         "flowChartManualInput",
         "flowChartManualOperation",
         "flowChartMerge",
+        "arrow",
         "leftRightUpArrow",
         "rectangle",
-        "arrow",
         "roundedRectangle",
         "rightTriangle"
       ]
@@ -778,6 +785,59 @@
         "straight",
         "elbow"
       ]
+    },
+    "SpreadsheetShapeDrawing_bends": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/SpreadsheetShapeDrawing_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpreadsheetShapeDrawing_bends_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "SpreadsheetShapeDrawing_bends_axis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "SpreadsheetShapeDrawing_bends_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpreadsheetShapeDrawing_bends_positions_item"
+      }
+    },
+    "SpreadsheetShapeDrawing_bends_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
+      ],
+      "additionalProperties": false
     },
     "SpreadsheetShapeDrawing_startArrow": {
       "enum": [

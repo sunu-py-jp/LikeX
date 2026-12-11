@@ -173,3 +173,11 @@ test('new presets use their native text rectangles and reflect their position wi
   const roundedExpected = { left: 1 + margin, top: 1 + margin, width: 120 - 2 * margin, height: 60 - 2 * margin };
   for (const [key, value] of Object.entries(roundedExpected)) assert.ok(Math.abs(shapeTextFrame(rounded)[key] - value) < 1e-9);
 });
+
+test('cylinders show their rim: a can in a lighter tone of its fill, storage symbols by their outline', () => {
+  const render = (shape, fill) => renderToStaticMarkup(createElement(Shape, { drawing: run(createWorkbook(), [insert(shape, { fill, stroke: '#123456' })]).workbook.sheets[0].drawings[0] }));
+  const fills = markup => [...markup.matchAll(/<path[^>]* fill="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(fills(render('can', '#4472C4')), ['#4472C4', '#8FAADC', 'none']);
+  assert.deepEqual(fills(render('flowChartMagneticDisk', '#4472C4')), ['#4472C4', 'none', 'none']);
+  assert.deepEqual(fills(render('can', 'transparent')), ['transparent', 'transparent', 'none']);
+});

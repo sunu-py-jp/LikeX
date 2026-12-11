@@ -33,7 +33,9 @@ export type SpreadsheetCommandOptions = Readonly<{ expected?: SpreadsheetExpecte
 /** Zero-based sheet position, with optional pixel offsets defaulting to zero. */
 export type SpreadsheetCommandAnchor = Readonly<{ row: number; column: number; offsetX?: number; offsetY?: number }>;
 export type SpreadsheetImageCommandPatch = DeepReadonly<Partial<Omit<SpreadsheetImageDrawing, "id" | "type" | "anchor">> & { anchor?: SpreadsheetCommandAnchor }>;
-export type SpreadsheetShapeCommandPatch = DeepReadonly<Partial<Omit<SpreadsheetShapeDrawing, "id" | "type" | "anchor">> & { anchor?: SpreadsheetCommandAnchor }>;
+export type SpreadsheetShapeCommandPatch = DeepReadonly<Partial<Omit<SpreadsheetShapeDrawing, "id" | "type" | "anchor" | "bends">> & { anchor?: SpreadsheetCommandAnchor;
+  /** null returns an elbow to its automatic route. */
+  bends?: SpreadsheetShapeDrawing["bends"] | null }>;
 export type SpreadsheetTextBoxCommandPatch = DeepReadonly<Partial<Omit<SpreadsheetTextDrawing, "id" | "type" | "anchor">> & { anchor?: SpreadsheetCommandAnchor }>;
 /** Values accepted by row/column insertion; the stored workbook still uses string cell values. */
 export type SpreadsheetInsertValue = string | number | boolean | null;
@@ -81,9 +83,11 @@ export type SpreadsheetCommand = DeepReadonly<
   | { type: "drawings.delete"; sheetId: string; drawingId: string }
   /** Coordinates are CSS pixels from A1, excluding the row/column headers. */
   | { type: "lines.insert"; sheetId: string; start: SpreadsheetLineEndpoint; end: SpreadsheetLineEndpoint;
-      shape?: "line" | "arrow"; routing?: SpreadsheetShapeDrawing["routing"]; stroke?: string; strokeWidth?: number; startArrow?: SpreadsheetShapeDrawing["startArrow"]; endArrow?: SpreadsheetShapeDrawing["endArrow"] }
-  /** Supplying an endpoint without binding explicitly detaches it. */
-  | { type: "lines.update"; sheetId: string; drawingId: string; start?: SpreadsheetLineEndpoint; end?: SpreadsheetLineEndpoint; routing?: SpreadsheetShapeDrawing["routing"]; startArrow?: SpreadsheetShapeDrawing["startArrow"]; endArrow?: SpreadsheetShapeDrawing["endArrow"] }
+      shape?: "line" | "arrow"; routing?: SpreadsheetShapeDrawing["routing"];
+      /** Fixed corners of an elbow; omitted uses the automatic route. */
+      bends?: SpreadsheetShapeDrawing["bends"]; stroke?: string; strokeWidth?: number; startArrow?: SpreadsheetShapeDrawing["startArrow"]; endArrow?: SpreadsheetShapeDrawing["endArrow"] }
+  /** Supplying an endpoint without binding explicitly detaches it. bends: null returns an elbow to its automatic route. */
+  | { type: "lines.update"; sheetId: string; drawingId: string; start?: SpreadsheetLineEndpoint; end?: SpreadsheetLineEndpoint; routing?: SpreadsheetShapeDrawing["routing"]; bends?: SpreadsheetShapeDrawing["bends"] | null; startArrow?: SpreadsheetShapeDrawing["startArrow"]; endArrow?: SpreadsheetShapeDrawing["endArrow"] }
   | { type: "images.update"; sheetId: string; drawingId: string; patch: SpreadsheetImageCommandPatch }
   | { type: "shapes.update"; sheetId: string; drawingId: string; patch: SpreadsheetShapeCommandPatch }
   | { type: "textBoxes.update"; sheetId: string; drawingId: string; patch: SpreadsheetTextBoxCommandPatch }

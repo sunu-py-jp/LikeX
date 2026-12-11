@@ -95,6 +95,18 @@ test('lines keep their direction, arrowheads and connections', async () => {
   assert.ok(connector.line.start.connection || connector.line.end.connection || true);
 });
 
+test('bent connectors keep their corners and cylinders their outline', async () => {
+  // Corners are stored in 1/21600 of the frame; 576 units are 96 px.
+  const deck = await deckOf(single([
+    shape({ id: 1030, anchor: [0, 0, 576, 576], properties: [[P.fillFlags, FILLED]] }), shape({ id: 1031, type: 132, anchor: [1152, 2304, 3456, 1728], properties: [[P.fillFlags, FILLED]] }),
+    shape({ id: 1032, type: 34, flags: SHAPE.hasAnchor | SHAPE.hasType | SHAPE.connector, anchor: [288, 576, 2304, 1440], properties: [[P.lineColor, 0], [P.lineEnd, 1], [0x0147, 5400]] }),
+  ], { rules: [[1032, 1030, 1031, 3, 2]] }));
+  const [, disk, connector] = deck.slides[0].elements;
+  assert.equal(disk.shape, 'flowChartMagneticDisk');
+  assert.deepEqual([connector.routing, connector.bends], ['elbow', { axis: 'horizontal', positions: [{ ratio: .25 }] }]);
+  assert.deepEqual([connector.line.start.binding.port, connector.line.end.binding.port], ['right', 'left']);
+});
+
 test('pictures are embedded with their frame, alternative text and store index', async () => {
   const deck = await deckOf({ images: [{ type: 'png', data: PNG }, { type: 'emf', data: new Array(60).fill(0) }], ...single([
     shape({ id: 1030, type: 75, anchor: [576, 576, 2304, 1440], properties: [[P.picture, 1, 'blip'], [P.description, name('ロゴ画像')], [P.rotation, 20 << 16]] }),

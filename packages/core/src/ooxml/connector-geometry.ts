@@ -37,7 +37,7 @@ export function createOfficeConnectorGeometry(shapeTag: string, outline?: Connec
         if (command.type === "cubic") return `<a:cubicBezTo>${pointXml(command.x1, command.y1)}${pointXml(command.x2, command.y2)}${pointXml(command.x, command.y)}</a:cubicBezTo>`;
         return (command.type === "move" ? move : line)(command.x, command.y);
       }).join("");
-      return `<a:path w="${SCALE}" h="${SCALE}"${path.fill === false ? ' fill="none"' : ''}${path.stroke === false ? ' stroke="0"' : ''}>${commands}</a:path>`;
+      return `<a:path w="${SCALE}" h="${SCALE}"${path.fill === false ? ' fill="none"' : path.fillTone ? ` fill="${path.fillTone}"` : ''}${path.stroke === false ? ' stroke="0"' : ''}>${commands}</a:path>`;
     }).join("");
     const rect = outline.textRect;
     const rectangle = [rect.left, rect.top, rect.left + rect.width, rect.top + rect.height];
@@ -90,6 +90,9 @@ export function getOfficePresetConnectorPort(preset: string, index: number): Con
     "flowChartPredefinedProcess", "flowChartPreparation", "flowChartDelay"].includes(preset)) return cardinal[index];
   if (preset === "ellipse") return (["top", "topLeft", "left", "bottomLeft", "bottom", "bottomRight", "right", "topRight"] as const)[index];
   if (preset === "triangle") return (["top", "left", "bottomLeft", "bottom", "bottomRight", "right"] as const)[index];
+  // The site on the inner rim of a cylinder has no outline port of ours; only the outer sites bind.
+  if (preset === "can" || preset === "flowChartMagneticDisk") return ([undefined, "top", "left", "bottom", "right"] as const)[index];
+  if (preset === "flowChartMagneticDrum") return (["top", "left", "bottom", undefined, "right"] as const)[index];
   // Arrow shoulder sites are not our radial outline ports; do not invent a binding.
   if (preset === "rightArrow" || preset === "leftArrow") return index === 1 ? "left" : index === 3 ? "right" : undefined;
 }

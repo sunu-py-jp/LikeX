@@ -62,14 +62,28 @@ test('text boxes and outline shapes become shapes with their text, fill and line
 
 test('drawn objects without a counterpart are omitted with the wording of the DOCX reader', async () => {
   const group = artContainer(0xf003, artContainer(0xf004, groupBounds(0, 0, 100, 100), shapeHeader(1030, 0, SHAPE.group)), shape(1031, 1, [], SHAPE.child | SHAPE.hasType));
-  const result = await importDocumentDoc(doc({ paragraphs: [anchored('line'), anchored('group'), anchored('metafile'), anchored('free'), anchored('header only'), anchored('unlisted')], floating: {
-    anchors: [{ cp: 4, spid: 1025, bounds: [0, 0, 1000, 10] }, { cp: 11, spid: 1030, bounds: [0, 0, 1000, 1000] }, { cp: 21, spid: 1026, bounds: [0, 0, 1000, 1000] },
-      { cp: 27, spid: 1027, bounds: [0, 0, 1000, 1000] }, { cp: 40, spid: 2049, bounds: [0, 0, 1000, 1000] }],
+  const result = await importDocumentDoc(doc({ paragraphs: [anchored('arc'), anchored('group'), anchored('metafile'), anchored('free'), anchored('header only'), anchored('unlisted')], floating: {
+    anchors: [{ cp: 3, spid: 1025, bounds: [0, 0, 1000, 10] }, { cp: 10, spid: 1030, bounds: [0, 0, 1000, 1000] }, { cp: 20, spid: 1026, bounds: [0, 0, 1000, 1000] },
+      { cp: 26, spid: 1027, bounds: [0, 0, 1000, 1000] }, { cp: 39, spid: 2049, bounds: [0, 0, 1000, 1000] }],
     blips: [blip(0xf01a, 0x3d4, [1, 2, 3, 4])],
-    drawings: [{ shapes: [shape(1025, 20), group, picture(1026, 1), shape(1027, 0)] }, { header: true, shapes: [shape(2049, 1)] }] } }));
-  assert.deepEqual(kinds(result), ['line', 'group', 'metafile', 'free', 'header only', 'unlisted']);
-  assert.deepEqual(result.warnings.sort(), ['未対応の図形プリセット・自由図形を省略しました (line)', 'グループ化された図形は未対応のため省略しました', 'PNG・JPEG以外の画像を省略しました',
+    drawings: [{ shapes: [shape(1025, 19), group, picture(1026, 1), shape(1027, 0)] }, { header: true, shapes: [shape(2049, 1)] }] } }));
+  assert.deepEqual(kinds(result), ['arc', 'group', 'metafile', 'free', 'header only', 'unlisted']);
+  assert.deepEqual(result.warnings.sort(), ['未対応の図形プリセット・自由図形を省略しました (arc)', 'グループ化された図形は未対応のため省略しました', 'PNG・JPEG以外の画像を省略しました',
     '未対応の図形プリセット・自由図形を省略しました', '未対応の図形・グラフ・SmartArtなどの描画要素を省略しました', OMITTED].sort());
+});
+
+test('lines keep their direction, corners and arrowheads, and cylinders their outline', async () => {
+  // Corners are stored in 1/21600 of the frame, and 15 units of an anchor are one pixel.
+  const result = await importDocumentDoc(doc({ paragraphs: [anchored('bent'), anchored('flat'), anchored('disk')], floating: {
+    anchors: [{ cp: 4, spid: 1025, bounds: [0, 0, 3000, 1500] }, { cp: 10, spid: 1026, bounds: [300, 300, 1800, 300] }, { cp: 16, spid: 1027, bounds: [0, 0, 1500, 900] }],
+    drawings: [{ shapes: [shape(1025, 34, [[0x0147, 5400], [P.lineColor, 0x00008000], [P.lineWidth, 19050], [0x01d1, 1]], SHAPE.hasAnchor | SHAPE.hasType | SHAPE.connector),
+      shape(1026, 20, [[0x01d0, 5]], SHAPE.hasAnchor | SHAPE.hasType | SHAPE.flipHorizontal), shape(1027, 132)] }] } }));
+  assert.deepEqual(kinds(result), ['bent', 'drawing_canvas', 'flat', 'drawing_canvas', 'disk', 'shape']);
+  const [bent, flat] = nodes(result, 'drawing_canvas').map(node => node.attrs.connectors[0]), span = line => [line.end.x - line.start.x, line.end.y - line.start.y].map(Math.round);
+  assert.deepEqual([bent.routing, bent.bends, bent.stroke, bent.strokeWidth, bent.startArrow, bent.endArrow, span(bent)], ['elbow', { axis: 'horizontal', positions: [{ ratio: .25 }] }, '#008000', 2, 'none', 'triangle', [200, 100]]);
+  assert.deepEqual([flat.routing, flat.startArrow, flat.endArrow, span(flat)], ['straight', 'openArrow', 'none', [-100, 0]]);
+  assert.equal(nodes(result, 'shape')[0].attrs.preset, 'flowChartMagneticDisk');
+  assert.ok(result.warnings.includes('浮動配置の線は本文中の描画キャンバスとして読み込みました（重なり・回り込み・ページ上の位置は保持しません）'));
 });
 
 test('bitmaps, as Office 97 keeps a pasted screen shot, are converted to PNG whether inline or floating', async () => {

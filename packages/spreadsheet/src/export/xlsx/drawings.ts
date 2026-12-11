@@ -12,7 +12,7 @@ import type { SpreadsheetImageRasterizer, SpreadsheetXlsxExportWarning } from ".
 import { xml, xlsxColor } from "./xml";
 import { CONNECTOR_PORTS } from "../../core";
 import { getSpreadsheetLinePoints, getSpreadsheetLineRoute, spreadsheetLineRouteMidpoint } from "../../model/lines";
-import { createOfficeElbowConnectorGeometry } from "../../ooxml";
+import { createOfficeBentConnector, createOfficeElbowConnectorGeometry } from "../../ooxml";
 import { connectorTargetGeometry } from "./connector-geometry";
 
 const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
@@ -154,12 +154,18 @@ function lineMarkers(drawing: Extract<SpreadsheetDrawing, { type: "shape" }>, le
 function connector(drawing: Extract<SpreadsheetDrawing, { type: "shape" }>, id: number, sheet: SpreadsheetSheet, ids: Map<string, number>) {
   const points = getSpreadsheetLinePoints(sheet, drawing.id);
   const route = getSpreadsheetLineRoute(sheet, drawing.id);
-  const rectangle = drawing.routing === "elbow" ? route.bounds : { x: Math.min(points.start.x, points.end.x), y: Math.min(points.start.y, points.end.y), width: Math.abs(points.end.x - points.start.x), height: Math.abs(points.end.y - points.start.y) };
+  // Fixed corners are native Excel connectors; an automatic route is written as its current path.
+  const bent = route.bends && createOfficeBentConnector(points.start, points.end, route.bends);
+  const rectangle = bent ? bent.box : drawing.routing === "elbow" ? route.bounds : { x: Math.min(points.start.x, points.end.x), y: Math.min(points.start.y, points.end.y), width: Math.abs(points.end.x - points.start.x), height: Math.abs(points.end.y - points.start.y) };
   const binding = (end: "start" | "end") => points[end].binding ? `<a:${end === "start" ? "stCxn" : "endCxn"} id="${ids.get(points[end].binding!.targetId)}" idx="${CONNECTOR_PORTS.indexOf(points[end].binding!.port)}"/>` : "";
-  const xfrm = `<a:xfrm${drawing.routing !== "elbow" && points.end.x < points.start.x ? ' flipH="1"' : ""}${drawing.routing !== "elbow" && points.end.y < points.start.y ? ' flipV="1"' : ""}><a:off x="${emu(rectangle.x)}" y="${emu(rectangle.y)}"/><a:ext cx="${emu(rectangle.width)}" cy="${emu(rectangle.height)}"/></a:xfrm>`;
-  const pathGeometry = drawing.routing === "elbow" ? createOfficeElbowConnectorGeometry(route.points, route.bounds) : '<a:prstGeom prst="line"><a:avLst/></a:prstGeom>';
+  const flip = bent ? `${bent.rotation ? ` rot="${bent.rotation * 60_000}"` : ""}${bent.flipX ? ' flipH="1"' : ""}${bent.flipY ? ' flipV="1"' : ""}`
+    : `${drawing.routing !== "elbow" && points.end.x < points.start.x ? ' flipH="1"' : ""}${drawing.routing !== "elbow" && points.end.y < points.start.y ? ' flipV="1"' : ""}`;
+  const xfrm = `<a:xfrm${flip}><a:off x="${emu(rectangle.x)}" y="${emu(rectangle.y)}"/><a:ext cx="${emu(rectangle.width)}" cy="${emu(rectangle.height)}"/></a:xfrm>`;
+  const pathGeometry = bent ? bent.geometry : drawing.routing === "elbow" ? createOfficeElbowConnectorGeometry(route.points, route.bounds) : '<a:prstGeom prst="line"><a:avLst/></a:prstGeom>';
   const content = `<xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="${id}" name="${xml(drawing.id)}"/><xdr:cNvCxnSpPr>${binding("start")}${binding("end")}</xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr>${xfrm}${pathGeometry}<a:noFill/><a:ln w="${emu(drawing.strokeWidth)}">${fill(drawing.stroke, "000000")}${lineMarkers(drawing)}</a:ln></xdr:spPr></xdr:cxnSp>`;
-  return { rectangle, content };
+  // Excel anchors a shape at a quarter turn by the box it occupies on the sheet.
+  return { rectangle: bent?.rotation ? { x: rectangle.x + (rectangle.width - rectangle.height) / 2, y: rectangle.y + (rectangle.height - rectangle.width) / 2,
+    width: rectangle.height, height: rectangle.width } : rectangle, content };
 }
 
 /** Build native DrawingML parts. sheetIndex is the one-based OOXML sheet number. */

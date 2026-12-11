@@ -1,6 +1,6 @@
 # Office標準図形
 
-`@likex/core` の `OFFICE_SHAPE_PRESETS` は基本図形・ブロック矢印・フローチャートの39種類をまとめた共通カタログです。`preset` は DrawingML の標準名、`label` は表示名、`category` は `basic` / `arrows` / `flowchart` です。線・接続線はこのカタログと分けて扱います。
+`@likex/core` の `OFFICE_SHAPE_PRESETS` は基本図形・ブロック矢印・フローチャートの42種類をまとめた共通カタログです。`preset` は DrawingML の標準名、`label` は表示名、`category` は `basic` / `arrows` / `flowchart` です。線・接続線はこのカタログと分けて扱います。
 
 ```ts
 import { getOfficeShapeGeometry, getOfficeShapeOutline, isOfficeShapePreset } from "@likex/core";
@@ -13,6 +13,8 @@ if (isOfficeShapePreset("bentArrow")) {
   // getConnectorPortPoints / createOfficeConnectorGeometry に渡せる輪郭。
 }
 ```
+
+円柱は `can`（基本図形）、`flowChartMagneticDisk`（磁気ディスク）、`flowChartMagneticDrum`（直接アクセス記憶）です。円柱の縁や開いた面のように、塗り色より明るく描く面はパスの `fillTone: "lighten"` で示します。`getOfficeShapePathFill(path, fill)` は、そのパスに使う塗り色を返します。明るくする変換はHEX表記の色だけに適用し、`rgb()` や色名はそのまま返します。
 
 図形はOfficeの標準調整値で描画します。縦横比に応じて矢印の幅・曲がり・文字領域を計算し、曲線と複数のパスを保持します。図形ごとの編集コマンド、保存モデル、インポート時の警告は各UIライブラリが担当します。共通APIはDOM・React・通信に依存しません。
 

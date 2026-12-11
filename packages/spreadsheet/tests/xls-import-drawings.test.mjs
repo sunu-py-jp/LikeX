@@ -101,3 +101,16 @@ test('drawing data split over several records and damaged data never stop the ce
   assert.equal(damaged.workbook.sheets[0].cells.A1.value, '1');
   assert.equal(damaged.workbook.sheets[0].drawings, undefined);
 });
+
+test('bent connectors keep their corners and cylinders their outline', async () => {
+  // Corners are stored in 1/21600 of the frame; columns are 64 px and rows 17 px wide here.
+  const records = [number(0, 0, 1), drawingRecord([
+    shape({ id: 1025, type: 34, flags: SHAPE.hasAnchor | SHAPE.hasType | SHAPE.connector, at: [1, 0, 1, 0, 5, 0, 3, 0], properties: [[0x0147, 5400], [P.lineEnd, 1]] }),
+    shape({ id: 1026, type: 132, at: [5, 0, 2, 0, 7, 0, 5, 0], properties: [[P.fillColor, 0x00ffffff], [P.fillFlags, FILLED]], text: true }),
+    shape({ id: 1027, type: 22, at: [8, 0, 2, 0, 9, 0, 7, 0], properties: [[P.fillColor, 0x00ffffff], [P.fillFlags, FILLED]] })]),
+  object(0x01, 1), object(0x02, 2), ...textObject('Store'), object(0x02, 3)];
+  const result = await importSheet(records), [line, disk, can] = result.workbook.sheets[0].drawings;
+  assert.deepEqual([line.routing, line.endArrow, line.bends], ['elbow', 'triangle', { axis: 'horizontal', positions: [{ ratio: .25 }] }]);
+  assert.deepEqual([disk.shape, disk.text, can.shape], ['flowChartMagneticDisk', 'Store', 'can']);
+  assert.deepEqual(messages(result), []);
+});

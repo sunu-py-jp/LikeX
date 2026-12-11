@@ -1,11 +1,12 @@
-import { getConnectorPortPoint, getConnectorRoute, isConnectorPort, isConnectorArrowhead, type ConnectorEndpoint } from "./core-connectors";
+import { getConnectorPortPoint, getConnectorRoute, isConnectorPort, isConnectorArrowhead, normalizeConnectorBends, type ConnectorEndpoint, type ConnectorRoute } from "./core-connectors";
 import { getOfficeShapeOutline } from "./core-office-shapes";
+import { normalizeBlockPosition } from "./position";
 import { normalizeShapeAttributes, shapeAttributeKeys } from "./shape-attributes";
 import { color, identifier, number, record, choice } from "./validation";
-import type { DocumentCanvasAttributes, DocumentCanvasShape, DocumentCanvasConnector, DocumentCanvasCommand } from "./types";
-export type NormalizedDocumentCanvas = { width: number; height: number; shapes: DocumentCanvasShape[]; connectors: DocumentCanvasConnector[] };
-export const canvasAttributeKeys = ["id", "width", "height", "shapes", "connectors"];
-const connectorKeys = ["id", "start", "end", "routing", "stroke", "strokeWidth", "startArrow", "endArrow"];
+import type { DocumentBlockPosition, DocumentCanvasAttributes, DocumentCanvasShape, DocumentCanvasConnector, DocumentCanvasCommand } from "./types";
+export type NormalizedDocumentCanvas = { width: number; height: number; shapes: DocumentCanvasShape[]; connectors: DocumentCanvasConnector[]; position: DocumentBlockPosition | null };
+export const canvasAttributeKeys = ["id", "width", "height", "shapes", "connectors", "position"];
+const connectorKeys = ["id", "start", "end", "routing", "bends", "stroke", "strokeWidth", "startArrow", "endArrow"];
 export function getDocumentCanvasTarget(shape: DocumentCanvasShape) {
   const input = record(shape, "Canvas target", [...shapeAttributeKeys, "x", "y"]);
   const attrs = normalizeShapeAttributes(Object.fromEntries(Object.entries(input).filter(([key]) => key !== "x" && key !== "y")));
@@ -35,19 +36,21 @@ export function normalizeCanvasAttributes(input: unknown): NormalizedDocumentCan
   const connectors = array(value.connectors ?? [], "Canvas connectors").map(input => {
     const line = record(input, "Canvas connector", connectorKeys);
     for (const key of ["startArrow", "endArrow"]) if (line[key] !== undefined && !isConnectorArrowhead(line[key])) throw new Error("Connector arrowhead is unsupported.");
-    return { id: id(line.id), start: endpoint(line.start, shapes), end: endpoint(line.end, shapes), routing: choice(line.routing ?? "elbow", ["straight", "elbow"], "Connector routing"), stroke: color(line.stroke ?? "#334155"), strokeWidth: number(line.strokeWidth ?? 2, "Connector stroke width", 0, 100), startArrow: line.startArrow as DocumentCanvasConnector["startArrow"] ?? "none", endArrow: line.endArrow as DocumentCanvasConnector["endArrow"] ?? "triangle" };
+    const routing = choice(line.routing ?? "elbow", ["straight", "elbow"], "Connector routing");
+    if (line.bends !== undefined && routing !== "elbow") throw new Error("Connector bends require elbow routing.");
+    return { id: id(line.id), start: endpoint(line.start, shapes), end: endpoint(line.end, shapes), routing, ...(line.bends !== undefined ? { bends: normalizeConnectorBends(line.bends) } : {}), stroke: color(line.stroke ?? "#334155"), strokeWidth: number(line.strokeWidth ?? 2, "Connector stroke width", 0, 100), startArrow: line.startArrow as DocumentCanvasConnector["startArrow"] ?? "none", endArrow: line.endArrow as DocumentCanvasConnector["endArrow"] ?? "triangle" };
   });
-  return { width, height, shapes, connectors };
+  return { width, height, shapes, connectors, position: normalizeBlockPosition(value.position) };
 }
 /** Resolve current bindings before routing, including while the caller previews a shape move. */
-export function getDocumentCanvasConnectorRoute(canvas: DocumentCanvasAttributes, connector: DocumentCanvasConnector) {
+export function getDocumentCanvasConnectorRoute(canvas: DocumentCanvasAttributes, connector: DocumentCanvasConnector): ConnectorRoute {
   const shapes = canvas.shapes ?? [], start = endpoint(connector.start, shapes), end = endpoint(connector.end, shapes);
   const target = (point: ConnectorEndpoint) => { const shape = shapes.find(shape => shape.id === point.binding?.targetId); return shape ? getDocumentCanvasTarget(shape) : undefined; };
-  return getConnectorRoute(start, end, { routing: connector.routing ?? "elbow", startTarget: target(start), endTarget: target(end) });
+  return getConnectorRoute(start, end, { routing: connector.routing ?? "elbow", ...(connector.bends ? { bends: connector.bends } : {}), startTarget: target(start), endTarget: target(end) });
 }
 export function applyCanvasCommand(attrs: DocumentCanvasAttributes, command: Exclude<DocumentCanvasCommand, { type: "canvas.insert" }>): NormalizedDocumentCanvas {
   const canvas = normalizeCanvasAttributes(attrs);
-  if (command.type === "canvas.update") return normalizeCanvasAttributes({ ...canvas, ...(command.width !== undefined ? { width: command.width } : {}), ...(command.height !== undefined ? { height: command.height } : {}) });
+  if (command.type === "canvas.update") return normalizeCanvasAttributes({ ...canvas, ...(command.width !== undefined ? { width: command.width } : {}), ...(command.height !== undefined ? { height: command.height } : {}), ...(command.position !== undefined ? { position: command.position } : {}) });
   if (command.type === "canvas.shape.insert") { record(command.shape, "Canvas shape", [...shapeAttributeKeys, "x", "y"]); canvas.shapes.push({ ...command.shape, id: command.shape.id ?? crypto.randomUUID() }); }
   else if (command.type === "canvas.connector.insert") { record(command.connector, "Canvas connector", connectorKeys); canvas.connectors.push({ ...command.connector, id: command.connector.id ?? crypto.randomUUID() }); }
   else {
@@ -61,7 +64,10 @@ export function applyCanvasCommand(attrs: DocumentCanvasAttributes, command: Exc
     } else if ("patch" in command) {
       record(command.patch, "Canvas element patch", isShape ? [...shapeAttributeKeys.filter(key => key !== "id"), "x", "y"] : connectorKeys.filter(key => key !== "id"));
       const patch = Object.fromEntries(Object.entries(command.patch).filter(([, value]) => value !== undefined));
-      elements[index] = { ...elements[index], ...patch } as DocumentCanvasShape & DocumentCanvasConnector;
+      const element = { ...elements[index], ...patch } as DocumentCanvasShape & DocumentCanvasConnector;
+      // Fixed corners belong to an elbow: they leave with it, and null returns to the automatic route.
+      if (!isShape && (patch.bends === null || !patch.bends && element.routing !== "elbow")) delete element.bends;
+      elements[index] = element;
     }
   }
   return normalizeCanvasAttributes(canvas);

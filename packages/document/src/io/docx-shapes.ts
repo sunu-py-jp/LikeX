@@ -1,4 +1,4 @@
-import { readOfficeConnectorShapeTag } from "../ooxml";
+import { applyOfficeColorTransforms, readOfficeConnectorShapeTag } from "../ooxml";
 import { isOfficeShapePreset } from "../model/core-office-shapes";
 import type { DocumentBlockPosition } from "../model/types";
 import { child, children, attr, descendants, textContent, runStyle, type XmlNode, type Node } from "./docx-reader";
@@ -13,6 +13,16 @@ export function writeDocxShape(attrs: Record<string, unknown>, id: number): stri
   const line = `<a:ln w="${Math.round(Number(attrs.strokeWidth) * 9525)}">${attrs.stroke === null ? "<a:noFill/>" : `<a:solidFill><a:srgbClr val="${hex(attrs.stroke)}"/></a:solidFill>`}<a:prstDash val="solid"/></a:ln>`;
   const paragraphs = String(attrs.text ?? "").split("\n").map(text => `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="${hex(attrs.color)}"/><w:sz w:val="${Math.round(Number(attrs.fontSize) * 2)}"/></w:rPr><w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`).join("");
   return `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${width}" cy="${height}"/><wp:docPr id="${id}" name="Shape ${id}"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="${WPS}"><wps:wsp><wps:cNvSpPr/><wps:spPr>${transform}<a:prstGeom prst="${xml(String(attrs.preset))}"><a:avLst/></a:prstGeom>${fill}${line}</wps:spPr><wps:txbx><w:txbxContent>${paragraphs}</w:txbxContent></wps:txbx><wps:bodyPr anchor="ctr" lIns="0" tIns="0" rIns="0" bIns="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+
+/** The colour below a fill or line, with its theme entry resolved and its adjustments applied. Transparency and adjustments
+ * without a counterpart are left out and named in `adjusted`; a theme entry the document does not hold leaves no value. */
+export function readDocxColor(node: XmlNode | undefined, theme: ReadonlyMap<string, string>): { value?: string; scheme: boolean; adjusted: boolean } {
+  const scheme = child(node, "schemeClr"), source = child(node, "srgbClr") ?? scheme ?? child(node, "sysClr");
+  const raw = source === scheme ? theme.get(attr(scheme, "val") ?? "") : attr(source, "lastClr") ?? attr(source, "val");
+  if (!source || !raw || !/^[a-f\d]{6}$/i.test(raw)) return { scheme: !!scheme, adjusted: !!source?.children.length };
+  const { color, unsupported } = applyOfficeColorTransforms(`#${raw}`, source.children);
+  return { value: color, scheme: !!scheme, adjusted: unsupported || source.children.some(item => item.name.split(":").at(-1) === "alpha" && Number(attr(item, "val")) !== 100_000) };
 }
 
 /** Unsupported floating flow and geometry adjustments are reported rather than silently retained as something else. */
@@ -32,12 +42,10 @@ export function readDocxShape(source: XmlNode, warn: (message: string) => void, 
   if (descendants(props ?? shape, "effectLst").some(item => item.children.length) || child(props, "scene3d") || child(props, "sp3d") || child(props, "effectDag")) warn("図形の影・立体・視覚効果を省略しました");
   function color(node: XmlNode | undefined, fallback: string): string {
     if (!node) return fallback;
-    const direct = child(node, "srgbClr"), scheme = child(node, "schemeClr"), system = child(node, "sysClr");
-    let value = attr(direct, "val") ?? attr(system, "lastClr");
-    if (scheme) { value = theme.get(attr(scheme, "val") ?? ""); if (!value) warn("解決できない図形のテーマ色を既定色に変換しました"); }
-    const clr = direct ?? scheme ?? system;
-    if (clr?.children.length) warn("図形の色の透明度・濃淡調整を省略しました");
-    return value && /^[a-f\d]{6}$/i.test(value) ? `#${value}` : fallback;
+    const { value, scheme, adjusted } = readDocxColor(node, theme);
+    if (scheme && !value) warn("解決できない図形のテーマ色を既定色に変換しました");
+    if (adjusted) warn("図形の色の透明度・未対応の調整を省略しました");
+    return value ?? fallback;
   }
   function paint(node: XmlNode | undefined, fallback: string, ref?: XmlNode): string | null {
     if (child(node, "noFill")) return null;

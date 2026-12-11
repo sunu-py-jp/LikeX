@@ -142,3 +142,18 @@ test('elbow gallery insertion and route switching keep endpoint editing and shar
     await act(async () => ui.c.undo()); assert.equal(ui.c.activeSheet.drawings.at(-1).routing, 'elbow');
   }
 });
+
+test('the route setting names fixed corners and replaces them with one undo step', async t => {
+  const original = book(), id = original.sheets[0].drawings[2].id;
+  const fixed = m.applySpreadsheetCommands(original, [{ type: 'lines.update', sheetId: 's', drawingId: id, routing: 'elbow', bends: { axis: 'horizontal', positions: [{ ratio: .25 }] } }]).workbook;
+  const ui = await mount(t, { initialWorkbook: fixed }), select = () => ui.root.findByProps({ 'aria-label': '線の経路' });
+  const options = () => select().findAllByType('option').map(option => option.props.value);
+  const stored = () => ui.c.activeSheet.drawings.find(drawing => drawing.id === id);
+  assert.equal(select().props.value, 'fixed'); assert.deepEqual(options(), ['straight', 'elbow', 'fixed']);
+  await act(async () => select().props.onChange({ target: { value: 'elbow' } }));
+  assert.deepEqual([stored().routing, stored().bends, select().props.value], ['elbow', undefined, 'elbow']); assert.deepEqual(options(), ['straight', 'elbow']);
+  await act(async () => ui.c.undo()); assert.deepEqual(stored().bends, fixed.sheets[0].drawings[2].bends);
+  await act(async () => ui.c.selectDrawing(id));
+  await act(async () => select().props.onChange({ target: { value: 'straight' } }));
+  assert.deepEqual([stored().routing, stored().bends], [undefined, undefined]);
+});

@@ -1,4 +1,4 @@
-import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, officeArtColor, officeArtFlag, officeArtPreset, officeArtRecordAt, officeArtString,
+import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, isOfficeArtLine, officeArtArrowhead, officeArtColor, officeArtConnectorAdjustments, officeArtFlag, officeArtPreset, officeArtRecordAt, officeArtString,
   readOfficeArtDrawing, readOfficeArtImages, type OfficeArtImage, type OfficeArtShape } from "../../core";
 import { readDocText } from "./doc-content";
 import { FIB, type DocFile } from "./doc-file";
@@ -13,7 +13,7 @@ export type DocImageData = { type: string; extension: string; data: Uint8Array; 
 export type DocFloating = { /** Size in EMU. */ width: number; height: number; name: string; description: string; place: DocPlace } & (
   | { kind: "picture"; image: DocImageData; /** Index in the picture store; anchors of one picture share its data. */ store: number; adjusted: boolean }
   | { kind: "shape"; preset: string | undefined; text: string; fill: string | undefined; line: string | undefined; lineWidth: number;
-    rotation: number; flipHorizontal: boolean; flipVertical: boolean }
+    rotation: number; flipHorizontal: boolean; flipVertical: boolean; /** Only lines: the avLst content of their corners, and the decoration of both ends. */ ends?: { adjustments: string; start: string; end: string } }
   | { kind: "group" });
 
 /**
@@ -122,7 +122,10 @@ export function readDocDrawings(file: DocFile): (cp: number) => DocFloating | un
 
   return cp => {
     const anchor = anchors.get(cp), shape = anchor && shapes.get(anchor.shape);
-    if (!anchor || !shape || !(anchor.width > 0 && anchor.height > 0)) return undefined;
+    if (!anchor || !shape) return undefined;
+    const linear = !shape.group && isOfficeArtLine(shape);
+    // A level or upright line has no extent in the other direction.
+    if (linear ? !(anchor.width >= 0 && anchor.height >= 0) : !(anchor.width > 0 && anchor.height > 0)) return undefined;
     const value = (id: number) => shape.properties.get(id)?.value, { flags } = anchor;
     // The anchor names the origins of its box (bits 1–2 and 3–4), how text passes it (5–8) and whether it lies behind the text (14).
     // A shape that states its own origins or an alignment overrides the anchor.
@@ -148,6 +151,7 @@ export function readDocDrawings(file: DocFile): (cp: number) => DocFloating | un
       fill: officeArtFlag(shape, P.fillFlags, 0x10, true) ? colour(P.fillColor, "FFFFFF") : undefined,
       line: officeArtFlag(shape, P.lineFlags, 0x08, true) ? colour(P.lineColor, "000000") : undefined,
       lineWidth: Math.min(MAX_LINE_EMU, Math.max(0, value(P.lineWidth) ?? 9525)),
-      rotation: Number.isFinite(turns) ? turns % 360 : 0, flipHorizontal: shape.flipHorizontal, flipVertical: shape.flipVertical };
+      rotation: Number.isFinite(turns) ? turns % 360 : 0, flipHorizontal: shape.flipHorizontal, flipVertical: shape.flipVertical,
+      ...(linear ? { ends: { adjustments: officeArtConnectorAdjustments(shape), start: officeArtArrowhead(value(P.lineStart)) ?? "none", end: officeArtArrowhead(value(P.lineEnd)) ?? "none" } } : {}) };
   };
 }

@@ -88,7 +88,7 @@ export function assertDocumentFeatures(before: DocumentModel, after: DocumentMod
     b.descendants(node => {
       if (node.type.name === "drawing_canvas") {
         const before = previousCanvases.get(node.attrs.id);
-        if (node.attrs.width !== (before?.width ?? 600) || node.attrs.height !== (before?.height ?? 360)) throw new Error("キャンバスの書式変更は無効です。");
+        if (node.attrs.width !== (before?.width ?? 600) || node.attrs.height !== (before?.height ?? 360) || JSON.stringify(node.attrs.position) !== JSON.stringify(before?.position ?? null)) throw new Error("キャンバスの書式変更は無効です。");
         const shapes = (before?.shapes ?? []) as Record<string, unknown>[];
         for (const shape of node.attrs.shapes as Record<string, unknown>[]) {
           const old = shapes.find(item => item.id === shape.id) ?? { ...normalizeShapeAttributes({ preset: shape.preset }), x: shape.x, y: shape.y };
@@ -97,7 +97,7 @@ export function assertDocumentFeatures(before: DocumentModel, after: DocumentMod
         const lines = (before?.connectors ?? []) as Record<string, unknown>[];
         const lineVisual = (line: Record<string, unknown>) => visual({ ...line, start: { x: (line.start as { x: number }).x, y: (line.start as { y: number }).y }, end: { x: (line.end as { x: number }).x, y: (line.end as { y: number }).y } });
         for (const line of node.attrs.connectors as Record<string, unknown>[]) {
-          const old = lines.find(item => item.id === line.id) ?? { ...line, stroke: "#334155", strokeWidth: 2, routing: "elbow", startArrow: "none", endArrow: "triangle" };
+          const old = lines.find(item => item.id === line.id) ?? { ...line, stroke: "#334155", strokeWidth: 2, routing: "elbow", bends: undefined, startArrow: "none", endArrow: "triangle" };
           if (lineVisual(line) !== lineVisual(old)) throw new Error("接続線の書式変更は無効です。");
         }
         return;

@@ -194,6 +194,9 @@
 .lxd-root .lxd-canvas-properties label { font-size: 12px; display: flex; gap: 5px; align-items: center; }
 .lxd-root .lxd-canvas-properties input[type=number] { width: 76px; }
 .lxd-root .lxd-drawing-canvas { margin: 12px 0; user-select: none; }
+/* A placed canvas lies over the text, which stays within reach between its drawings. */
+.lxd-root .lxd-editor > .lxd-drawing-canvas[data-lxd-float-h] { pointer-events:none; }
+.lxd-root .lxd-editor > .lxd-drawing-canvas[data-lxd-float-h] svg g { pointer-events:auto; }
 
 /* A block placed on the page takes no room in the text. Only blocks of the body are placed; in a list or a table they stay in the text.
    From the top of a page the first page is placed here; the pagination moves the blocks of later pages. */

@@ -296,6 +296,18 @@ test('numeric JSDoc rejects malformed, contradictory, or nonnumeric annotations 
   ]) assert.throws(() => sourceSchema(`export type Example = {\n/** ${annotation} */\nvalue: ${type};\n};`), message);
 });
 
+test('a JSDoc length limit reaches array properties and rejects other annotations', () => {
+  const validate = compile(sourceSchema(`export type Example = {
+    /** Middle points.
+     * @maxItems 2 */
+    points: readonly number[];
+  };`));
+  valid(validate, { points: [] }); valid(validate, { points: [1, 2] }); invalid(validate, { points: [1, 2, 3] });
+  for (const [annotation, type, message] of [
+    ['@maxItems -1', 'number[]', /whole number/], ['@maxItems two', 'number[]', /whole number/], ['@maxItems 2', 'number', /array property/], ['@maxItems 1\n * @maxItems 2', 'number[]', /conflicting/],
+  ]) assert.throws(() => sourceSchema(`export type Example = {\n/** ${annotation} */\nvalue: ${type};\n};`), message);
+});
+
 test('Slide public source bounds reject zero-font shapes and invalid opacity/strokes in generated creation and patch schemas', () => {
   // Generate into memory from the actual public source: this test neither reads
   // stale generated files nor writes artifacts before build:skills runs.

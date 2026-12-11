@@ -172,13 +172,14 @@ test('automatic elbow paths and both connections round-trip in editable custom c
   }
 });
 
-test('native Office bentConnector2 through bentConnector5 become automatic elbow routes with explicit adjustment notice', async () => {
+test('native Office bentConnector2 through bentConnector5 keep their corners without an adjustment notice', async () => {
   const file = await exportSlidePptx(deck([line('native', {x: 400, y: 180}, {x: 150, y: 420}, {endArrow:'triangle'})]));
   for (const preset of ['bentConnector2','bentConnector3','bentConnector4','bentConnector5']) {
     const result = await importSlidePptx(await change(file, xml => xml.replace('prst="line"','prst="'+preset+'"')));
     const actual = result.deck.slides[0].elements[0];
     assert.equal(actual.routing, 'elbow'); close(actual.line.start,{x:400,y:180}); close(actual.line.end,{x:150,y:420});
-    assert.ok(result.warnings.some(message=>message.includes('自動の直交経路')));
+    assert.equal(actual.bends.axis,'horizontal'); assert.deepEqual(actual.bends.positions, Array.from({length:Number(preset.at(-1))-2}, () => ({ratio:.5})));
+    assert.deepEqual(result.warnings, []);
   }
 });
 

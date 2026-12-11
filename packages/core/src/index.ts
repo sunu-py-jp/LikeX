@@ -39,10 +39,11 @@ export type { EmbeddedImageAsset, EmbeddedImageCollection, EmbeddedImageCollecti
 export { getDragScrollDelta, getDragInsertionIndex } from "./drag";
 export type { DragPoint, DragBounds, DragScrollOptions } from "./drag";
 export { CONNECTOR_PORTS, CONNECTOR_ARROWHEADS, isConnectorPort, isConnectorArrowhead, getConnectorPortPoint, getConnectorPortPoints, findNearestConnectorPort,
-  getConnectorBounds, getConnectorRoute, isConnectorRouting, connectorLocalToWorld, connectorWorldToLocal } from "./connectors";
+  getConnectorBounds, getConnectorRoute, isConnectorRouting, normalizeConnectorBends, connectorLocalToWorld, connectorWorldToLocal } from "./connectors";
 export type { ConnectorPoint, ConnectorPort, ConnectorArrowhead, ConnectorBinding, ConnectorEndpoint, ConnectorBox, ConnectorOutline,
-  ConnectorPortPoint, ConnectorTarget, ConnectorSnap, ConnectorPath, ConnectorPathCommand, ConnectorRouting, ConnectorRoute, ConnectorRouteOptions } from "./connectors";
-export { OFFICE_SHAPE_PRESETS, isOfficeShapePreset, getOfficeShapeGeometry, getOfficeShapeOutline } from "./office-shapes";
+  ConnectorPortPoint, ConnectorTarget, ConnectorSnap, ConnectorPath, ConnectorPathCommand, ConnectorRouting, ConnectorRoute, ConnectorRouteOptions,
+  ConnectorBend, ConnectorBends } from "./connectors";
+export { OFFICE_SHAPE_PRESETS, isOfficeShapePreset, getOfficeShapeGeometry, getOfficeShapeOutline, getOfficeShapePathFill } from "./office-shapes";
 export type { OfficeShapePreset, OfficeShapeCategory, OfficeShapeGeometry } from "./office-shapes";
 export { createTextSearchMatcher } from "./text-search";
 export type { TextSearchQuery, TextSearchMatcher, TextSearchMatch } from "./text-search";

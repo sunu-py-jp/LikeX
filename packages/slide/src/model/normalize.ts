@@ -7,7 +7,7 @@ import { boolean, choice, color, fontFamily, identifier, list, number, record, t
 import { DECK_KEYS, ELEMENT_KEYS, SLIDE_KEYS } from "./schema";
 import { normalizeSlideAnimations } from "./animation-validation";
 import { expandedAnimationNodes } from "./animation-budget";
-import { getSlideLineEndpoints, normalizeSlideLine, resolveSlideLines, slideLineGeometry } from "./lines";
+import { getSlideLineEndpoints, normalizeSlideLine, normalizeSlideLineBends, resolveSlideLines, slideLineGeometry } from "./lines";
 import { slideTextLength, slideElementTextLength } from "./text-length";
 import { normalizeMasterCatalog } from "./master-normalization";
 export { ELEMENT_KEYS } from "./schema";
@@ -77,10 +77,14 @@ export function normalizeSlideElement(input: unknown, targets: readonly SlideEle
     if (result.type !== "shape" || result.shape !== "line") throw new Error("線の経路は線だけに指定できます");
     result = { ...result, routing: choice(raw.routing, ["straight", "elbow"] as const, "線の経路") };
   }
+  if (raw.bends !== undefined) {
+    if (result.type !== "shape" || result.routing !== "elbow") throw new Error("折れ位置はroutingがelbowの線だけに指定できます");
+    result = { ...result, bends: normalizeSlideLineBends(raw.bends) };
+  }
   if (raw.line !== undefined || result.type === "shape" && result.routing !== undefined) {
     if (result.type !== "shape" || result.shape !== "line") throw new Error("端点は線だけに指定できます");
     const line = normalizeSlideLine(raw.line ?? getSlideLineEndpoints(result));
-    result = { ...result, ...slideLineGeometry(line, result.routing, targets), line };
+    result = { ...result, ...slideLineGeometry(line, result.routing, targets, result.bends), line };
   }
   for (const key of ["startArrow", "endArrow"] as const) if (raw[key] !== undefined) {
     if (result.type !== "shape" || result.shape !== "line") throw new Error("端点の矢印は線だけに指定できます");

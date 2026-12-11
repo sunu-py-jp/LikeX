@@ -16,3 +16,5 @@ export { readRelationships as readOfficeRelationships, resolvePart as resolveOff
 export type { OfficeRelationship, OfficeRelationshipReadOptions } from "./ooxml/relationships";
 export { createOfficeConnectorGeometry, readOfficeConnectorShapeTag, readOfficeConnectorCornerRadiusRatio, getOfficePresetConnectorPort, type OfficeConnectorGeometryOptions } from "./ooxml/connector-geometry";
 export { createOfficeElbowConnectorGeometry, readOfficeElbowConnectorEndpoints } from "./ooxml/elbow-connector";
+export { readOfficeBentConnector, createOfficeBentConnector, type OfficeBentConnector } from "./ooxml/bent-connector";
+export { applyOfficeColorTransforms } from "./ooxml/color";

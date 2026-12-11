@@ -86,6 +86,7 @@
 <p>キャンセル時は変換関数の完了を待たずに出力を中止し、遅れて返った結果を採用しません。変換関数自身の処理を停止する責任は利用側にあります。画像変換ライブラリの追加や外部サービスへの通信はLikeXでは行いません。</p>
 <h2 id="接続線の出力">接続線の出力<a class="heading-link" href="#%E6%8E%A5%E7%B6%9A%E7%B7%9A%E3%81%AE%E5%87%BA%E5%8A%9B" aria-label="この見出しへのリンク">#</a></h2>
 <p>端点形式の線は標準DrawingMLの <code>xdr:cxnSp</code> と <code>stCxn</code> / <code>endCxn</code> で出力し、水平・垂直・逆向きの端点と両端の矢印を保持します。接続先には元の輪郭と8接続点を持つ標準 <code>custGeom</code> を使います。LikeXに再取り込みすると元の図形種別・文字・回転・反転を復元します。</p>
+<p>折れ位置を固定した線（<code>bends</code>）は、調整値つきの標準 <code>bentConnector2</code>〜<code>bentConnector5</code> で出力します。自動の折れ線は、出力時点の経路を持つカスタム形状になります。</p>
 <p>Excelの接続線は文字を直接持てないため、線の文字は独立した編集可能なテキストボックスとして出力します。Excelでは線を動かしても文字が追従せず、再取り込みでも独立したテキストボックスになります。SPONでは文字と線の関係を保持します。この変換はGUIに表示し、公開出力APIでは <code>onWarning</code> で取得できます。</p>
 <div class="code-example"><div class="code-toolbar"><span>ts</span><button type="button" data-copy-code aria-label="コードをコピー">コピー</button></div><pre tabindex="0"><code><span class="syntax-keyword">await</span> exportSpreadsheetXlsx(workbook, {
   onWarning: warning =&gt; console.info(warning.sheetId, warning.drawingId, warning.message),

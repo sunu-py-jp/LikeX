@@ -161,3 +161,16 @@ test('elbow line menu, path selector, endpoint handles and hit area follow the c
   await app.begin('end'); await app.move(201, 140); await app.finish(201, 140);
   assert.equal(app.editor.deck.slides[0].elements.find(element => element.id === 'line').routing, 'elbow');
 });
+
+test('the route setting names fixed corners and replaces them', async t => {
+  const bends = { axis: 'horizontal', positions: [{ ratio: .25 }] };
+  const editor = { deck: m.applySlideCommands(initial(), { type: 'line.update', slideId: 's', elementId: 'line', routing: 'elbow', bends }).deck, editable: true, readOnly: false, features: { formatting: true, shapes: true }, selection: { slideId: 's', elementIds: ['line'] },
+    execute(commands) { editor.deck = m.applySlideCommands(editor.deck, commands).deck; } };
+  let renderer; const view = () => h(m.SlideProperties, { editor, onClose() {} });
+  await change(() => { renderer = create(view()); }); t.after(() => change(() => renderer.unmount()));
+  const select = () => renderer.root.findByProps({ 'aria-label': '線の経路' }), options = () => select().findAllByType('option').map(option => option.props.value);
+  const stored = () => editor.deck.slides[0].elements.find(element => element.id === 'line');
+  assert.equal(select().props.value, 'fixed'); assert.deepEqual(options(), ['straight', 'elbow', 'fixed']);
+  await change(() => select().props.onChange({ target: { value: 'elbow' } })); await change(() => renderer.update(view()));
+  assert.deepEqual([stored().routing, stored().bends, select().props.value], ['elbow', undefined, 'elbow']); assert.deepEqual(options(), ['straight', 'elbow']);
+});

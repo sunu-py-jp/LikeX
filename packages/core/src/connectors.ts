@@ -17,7 +17,8 @@ export type ConnectorBox = ConnectorPoint & Readonly<{
 export type ConnectorPathCommand = Readonly<{ type: "move" | "line"; x: number; y: number }>
   | Readonly<{ type: "cubic"; x1: number; y1: number; x2: number; y2: number; x: number; y: number }>
   | Readonly<{ type: "close" }>;
-export type ConnectorPath = Readonly<{ commands: readonly ConnectorPathCommand[]; fill?: boolean; stroke?: boolean }>;
+/** fillTone "lighten" marks a face drawn in a lighter tone of the shape's fill, such as the rim of a cylinder. */
+export type ConnectorPath = Readonly<{ commands: readonly ConnectorPathCommand[]; fill?: boolean; stroke?: boolean; fillTone?: "lighten" }>;
 /** Outline points/radii are normalized to 0..1 before box size, flips and rotation. */
 export type ConnectorOutline = Readonly<{ type: "ellipse" }>
   | Readonly<{ type: "polygon"; points: readonly ConnectorPoint[] }>
@@ -116,7 +117,8 @@ function assertOutline(outline: ConnectorOutline | undefined): void {
       throw new TypeError("Path text rectangles require finite coordinates and nonnegative dimensions");
     for (const path of outline.paths) {
       if (!Array.isArray(path.commands) || !path.commands.length || path.commands.length > 512 || path.commands[0].type !== "move" ||
-        (path.fill !== undefined && typeof path.fill !== "boolean") || (path.stroke !== undefined && typeof path.stroke !== "boolean"))
+        (path.fill !== undefined && typeof path.fill !== "boolean") || (path.stroke !== undefined && typeof path.stroke !== "boolean") ||
+        (path.fillTone !== undefined && path.fillTone !== "lighten"))
         throw new TypeError("Invalid connector path");
       for (const command of path.commands) {
         if (command.type === "close") continue;
@@ -235,9 +237,31 @@ export function findNearestConnectorPort(point: ConnectorPoint, targets: readonl
 }
 
 export type ConnectorRouting = "straight" | "elbow";
-export type ConnectorRoute = Readonly<{ points: readonly ConnectorPoint[]; bounds: ConnectorBox }>;
+/** One middle segment of a fixed elbow, placed on the axis it crosses. */
+export type ConnectorBend = Readonly<{
+  /** Share of the way from the start (0) to the end (1), so the segment follows when an end moves.
+   * @minimum 0
+   * @maximum 1
+   */
+  ratio: number;
+  /** Distance added in document units. A segment outside both ends combines it with ratio 0 or 1. */
+  offset?: number;
+}>;
+/** Fixed corners of an elbow line. Without them the route is chosen automatically. */
+export type ConnectorBends = Readonly<{
+  /** Direction in which the line leaves its start. */
+  axis: "horizontal" | "vertical";
+  /** Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner.
+   * @maxItems 3
+   */
+  positions: readonly ConnectorBend[];
+}>;
+/** bends is present when the route follows the requested fixed corners rather than an automatic path. */
+export type ConnectorRoute = Readonly<{ points: readonly ConnectorPoint[]; bounds: ConnectorBox; bends?: ConnectorBends }>;
 export type ConnectorRouteOptions = Readonly<{
   routing?: ConnectorRouting;
+  /** Fixed corners of an elbow. They give way to the automatic route while they would run through a connected shape. */
+  bends?: ConnectorBends;
   startTarget?: ConnectorTarget;
   endTarget?: ConnectorTarget;
   /** Space outside a connected shape, in document units. Defaults to 16. */
@@ -245,6 +269,43 @@ export type ConnectorRouteOptions = Readonly<{
 }>;
 export function isConnectorRouting(value: unknown): value is ConnectorRouting {
   return value === "straight" || value === "elbow";
+}
+const MAX_BENDS = 3, MAX_BEND_OFFSET = 1_000_000;
+/** Check stored or supplied corners and return a frozen copy. */
+export function normalizeConnectorBends(value: unknown): ConnectorBends {
+  const fields = (input: unknown, allowed: readonly string[]): Record<string, unknown> => {
+    if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !allowed.includes(key)))
+      throw new TypeError("Connector bends require an axis and positions with a ratio and an optional offset");
+    return input as Record<string, unknown>;
+  };
+  const { axis, positions } = fields(value, ["axis", "positions"]);
+  if (axis !== "horizontal" && axis !== "vertical") throw new TypeError("Connector bends start horizontally or vertically");
+  if (!Array.isArray(positions) || positions.length > MAX_BENDS) throw new TypeError("Connector bends hold at most three positions");
+  return Object.freeze({ axis, positions: Object.freeze(Array.from(positions, item => {
+    const { ratio, offset } = fields(item, ["ratio", "offset"]);
+    if (typeof ratio !== "number" || !(ratio >= 0 && ratio <= 1)) throw new TypeError("Connector bend ratios lie between 0 and 1");
+    if (offset !== undefined && (typeof offset !== "number" || !(Math.abs(offset) <= MAX_BEND_OFFSET))) throw new TypeError("Connector bend offsets must be finite distances");
+    return Object.freeze({ ratio, ...(offset ? { offset } : {}) });
+  })) });
+}
+/** Corners in drawing order, including both ends. */
+function bendPoints(start: ConnectorPoint, end: ConnectorPoint, { axis, positions }: ConnectorBends): ConnectorPoint[] {
+  const points = [pointResult(start.x, start.y)];
+  let { x, y } = start, horizontal = axis === "horizontal";
+  for (const { ratio, offset = 0 } of positions) {
+    if (horizontal) x = start.x + (end.x - start.x) * ratio + offset; else y = start.y + (end.y - start.y) * ratio + offset;
+    points.push(pointResult(x, y)); horizontal = !horizontal;
+  }
+  points.push(horizontal ? pointResult(end.x, y) : pointResult(x, end.y), pointResult(end.x, end.y));
+  return points;
+}
+/** Whether a segment goes away from the shape it is attached to. Corner points can be left in two directions. */
+function leavesTarget(endpoint: ConnectorEndpoint, next: ConnectorPoint, horizontal: boolean, target: ConnectorTarget | undefined): boolean {
+  if (!target) return true;
+  const outward = portVector(endpoint, target), along = horizontal ? outward.x : outward.y;
+  const distance = (horizontal ? next.x - endpoint.x : next.y - endpoint.y) * Math.sign(along);
+  // Coordinates converted from a file can fall short by a fraction of a unit where a segment has no length.
+  return Math.abs(along) > Math.hypot(outward.x, outward.y) * 0.38 && distance >= -1;
 }
 
 type RouteRect = Readonly<{ left: number; top: number; right: number; bottom: number }>;
@@ -277,11 +338,15 @@ function routeTarget(endpoint: ConnectorEndpoint, target: ConnectorTarget | unde
   if (!isConnectorPort(endpoint.binding.port)) throw new TypeError("Unknown connector port");
   return target;
 }
-function routePortDirection(endpoint: ConnectorEndpoint, other: ConnectorPoint, target: ConnectorTarget): number {
+/** Direction from the centre of a shape to a port, after its flips and rotation. */
+function portVector(endpoint: ConnectorEndpoint, target: ConnectorTarget): ConnectorPoint {
   const fraction = PORT_FRACTIONS[endpoint.binding!.port];
   const [cos, sin] = rotation(target.box);
   const dx = (fraction.x - 0.5) * (target.box.flipX ? -1 : 1), dy = (fraction.y - 0.5) * (target.box.flipY ? -1 : 1);
-  const worldX = dx * cos - dy * sin, worldY = dx * sin + dy * cos;
+  return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+}
+function routePortDirection(endpoint: ConnectorEndpoint, other: ConnectorPoint, target: ConnectorTarget): number {
+  const { x: worldX, y: worldY } = portVector(endpoint, target);
   if (Math.abs(Math.abs(worldX) - Math.abs(worldY)) < EPSILON) {
     const horizontal = worldX >= 0 ? 0 : 2, vertical = worldY >= 0 ? 1 : 3;
     const towardX = (other.x - endpoint.x) * Math.sign(worldX), towardY = (other.y - endpoint.y) * Math.sign(worldY);
@@ -380,7 +445,8 @@ function orthogonalPath(start: ConnectorPoint, end: ConnectorPoint, obstacles: r
 /** Compute a deterministic route from already-resolved endpoint coordinates.
  * Elbows leave bound ports outward, avoid their target boxes where possible and
  * recalculate on every call. Unrelated shapes are not obstacles. Intersecting
- * targets may force a segment through the overlapping area. Never mutates input. */
+ * targets may force a segment through the overlapping area. Fixed bends replace
+ * that search as long as both ends still leave their shapes. Never mutates input. */
 export function getConnectorRoute(start: ConnectorEndpoint, end: ConnectorEndpoint, options: ConnectorRouteOptions = {}): ConnectorRoute {
   assertPoint(start); assertPoint(end);
   if (options.routing !== undefined && !isConnectorRouting(options.routing)) throw new TypeError("Unknown connector routing");
@@ -388,6 +454,11 @@ export function getConnectorRoute(start: ConnectorEndpoint, end: ConnectorEndpoi
   if (!Number.isFinite(clearance) || clearance < 0) throw new TypeError("Connector clearance must be nonnegative and finite");
   const startTarget = routeTarget(start, options.startTarget), endTarget = routeTarget(end, options.endTarget);
   if (options.routing !== "elbow") return finishRoute([{ x: start.x, y: start.y }, { x: end.x, y: end.y }]);
+  if (options.bends) {
+    const bends = normalizeConnectorBends(options.bends), points = bendPoints(start, end, bends), horizontal = bends.axis === "horizontal";
+    if (leavesTarget(start, points[1], horizontal, startTarget) && leavesTarget(end, points[points.length - 2], horizontal === (bends.positions.length % 2 === 1), endTarget))
+      return { ...finishRoute(simplifyRoute(points)), bends };
+  }
   let effectiveClearance = clearance;
   if (startTarget && endTarget && startTarget.id !== endTarget.id) {
     const a = routeRect(startTarget.box, 0), b = routeRect(endTarget.box, 0);

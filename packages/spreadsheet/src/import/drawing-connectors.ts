@@ -1,6 +1,6 @@
 import { CONNECTOR_PORTS, connectorLocalToWorld, getConnectorPortPoint, isConnectorArrowhead, type ConnectorArrowhead, type ConnectorEndpoint } from "../core";
 import { getOfficePresetConnectorPort } from "../ooxml";
-import { isSpreadsheetLine, sheetDrawingGeometry, spreadsheetDrawingBox, spreadsheetDrawingOutline, withLinePoints } from "../model/lines";
+import { getSpreadsheetLineRoute, isSpreadsheetLine, sheetDrawingGeometry, spreadsheetDrawingBox, spreadsheetDrawingOutline, withLinePoints } from "../model/lines";
 import type { SpreadsheetDrawing, SpreadsheetLinePoints, SpreadsheetShapeDrawing, SpreadsheetSheet } from "../model/types";
 import { EMU_PER_PIXEL, finiteNumber, type DrawingFrame } from "./drawing-geometry";
 import { adjusted } from "./worksheet-shared";
@@ -49,8 +49,8 @@ export function readLineArrow(line: XmlNode | undefined, endpoint: "headEnd" | "
 }
 export function presetHasAdjustments(preset: XmlNode | undefined): boolean {
   const guides = children(child(preset, "avLst"), "gd");
-  // roundRect uses the same four cardinal connection sites for every radius.
-  if (preset?.attributes.prst === "roundRect") return guides.some(item => item.attributes.name !== "adj" ||
+  // The radius of roundRect and the rim of can leave their outer connection sites in place.
+  if (preset?.attributes.prst === "roundRect" || preset?.attributes.prst === "can") return guides.some(item => item.attributes.name !== "adj" ||
     !/^val\s+[+-]?\d+(?:\.\d+)?$/.test(item.attributes.fmla ?? ""));
   return guides.length > 0;
 }
@@ -82,7 +82,10 @@ export function connectImportedDrawings(sheet: SpreadsheetSheet, drawings: Sprea
         adjusted(context, sheet, `${label}: ${issue}。取り込み前の端点の位置を保って接続を解除しました`);
         return drawing;
       }
-      return withLinePoints({ ...sheet, drawings }, drawing as SpreadsheetShapeDrawing, points);
+      const connected = withLinePoints({ ...sheet, drawings }, drawing as SpreadsheetShapeDrawing, points);
+      if (connected.bends && !getSpreadsheetLineRoute({ ...sheet, drawings }, drawing.id, undefined, points).bends)
+        adjusted(context, sheet, `${label}: 接続先の図形を横切る折れ線を、図形を避ける自動経路へ変更しました`);
+      return connected;
     } catch (error) {
       rethrowImportFailure(error, context);
       adjusted(context, sheet, `${label}: 接続情報が正しくないため、元の端点を保持して接続を解除しました: ${importFailureMessage(error)}`);

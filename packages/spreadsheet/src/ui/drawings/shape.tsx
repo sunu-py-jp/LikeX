@@ -2,7 +2,7 @@
 
 import { LineMarker } from "./line-marker";
 import { memo, useId } from "react";
-import { getOfficeShapeGeometry } from "../../model/core-office-shapes";
+import { getOfficeShapeGeometry, getOfficeShapePathFill } from "../../model/core-office-shapes";
 import type { SpreadsheetShapeDrawing } from "../../model/types";
 import { getShapeDefinition, roundedRectangleRadius, shapeBodyFrame } from "../../model/shapes";
 
@@ -20,7 +20,7 @@ export const Shape = memo(function Shape({ drawing }: { drawing: SpreadsheetShap
     {geometry.type === "rectangle" && <rect {...frame} rx={geometry.rounded ? roundedRectangleRadius(drawing) : undefined} {...paint} />}
     {geometry.type === "office" && <g transform={`translate(${frame.x} ${frame.y})`}>
       {getOfficeShapeGeometry(geometry.preset, frame.width, frame.height).paths.map((path, index) => <path key={index}
-        d={path.d} {...paint} fill={path.fill === false ? "none" : drawing.fill} stroke={path.stroke === false ? "none" : drawing.stroke} />)}
+        d={path.d} {...paint} fill={getOfficeShapePathFill(path, drawing.fill)} stroke={path.stroke === false ? "none" : drawing.stroke} />)}
     </g>}
     {geometry.type === "ellipse" && <ellipse cx={drawing.width / 2} cy={drawing.height / 2} rx={frame.width / 2} ry={frame.height / 2} {...paint} />}
     {geometry.type === "polygon" && <polygon points={geometry.points.map(([x, y]) => `${frame.x + frame.width * x},${frame.y + frame.height * y}`).join(" ")} {...paint} />}

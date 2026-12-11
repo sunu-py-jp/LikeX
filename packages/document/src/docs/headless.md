@@ -137,11 +137,11 @@ const edited = executeDocumentCommands(result.document, {
 });
 ```
 
-`preset` は `OfficeShapePreset` の39種。`@likex/core/office-shapes` の `OFFICE_SHAPE_PRESETS` からラベル付き一覧を取得できます。寸法と線幅はpx、回転は度、文字サイズはpt。塗りと線を消す場合は `fill: null` / `stroke: null`。`shape.update` は指定した属性だけを変更します。幅だけの変更で高さは変えません。挿入結果の `selection` は新しい図形を選択し、図形の削除は `block.delete` を使います。
+`preset` は `OfficeShapePreset` の42種。`@likex/core/office-shapes` の `OFFICE_SHAPE_PRESETS` からラベル付き一覧を取得できます。寸法と線幅はpx、回転は度、文字サイズはpt。塗りと線を消す場合は `fill: null` / `stroke: null`。`shape.update` は指定した属性だけを変更します。幅だけの変更で高さは変えません。挿入結果の `selection` は新しい図形を選択し、図形の削除は `block.delete` を使います。
 
 ## 画像・図形をページ上の位置に置く
 
-画像と図形は通常、本文の流れの中のブロックです。`position` を指定すると本文の流れから外れ、ページ上の位置に表示されます。置いたブロックは本文の高さを取らず、文字は回り込みません。余白に置く画面の図や注記に使います。
+画像・図形・描画キャンバスは通常、本文の流れの中のブロックです。`position` を指定すると本文の流れから外れ、ページ上の位置に表示されます。置いたブロックは本文の高さを取らず、文字は回り込みません。余白に置く画面の図や注記に使います。
 
 ```ts
 const placed = executeDocumentCommands(document, {
@@ -157,11 +157,11 @@ const inText = executeDocumentCommands(placed.document, { type: "image.update", 
 | `vertical.from` | `"page"`（ページの上端）、`"margin"`（本文領域の上端）、`"paragraph"`（ブロックが本文中にある位置。直後の段落の上端にあたります） |
 | `offset` | 基準からの距離（mm、-1200〜1200）。負の値は左・上方向です |
 
-`position: null` は本文中へ戻します。`image.update` / `shape.update` で `position` を省略すると現在の位置を保ちます。本文中のブロックは保存データに `position` を持ちません（`null` は書き出しません）。
+`position: null` は本文中へ戻します。`image.update` / `shape.update` / `canvas.update` で `position` を省略すると現在の位置を保ちます。本文中のブロックは保存データに `position` を持ちません（`null` は書き出しません）。
 
-位置を使うのは本文直下のブロックだけです。表のセルや箇条書きの中では、`position` があっても本文中に表示します。描画キャンバスとキャンバス内の図形は `position` を持てません。`vertical.from` が `"page"` / `"margin"` のページは、`getDocumentPage` と同じく手動改ページと保存済みの自動改ページ位置で決まります。
+位置を使うのは本文直下のブロックだけです。表のセルや箇条書きの中では、`position` があっても本文中に表示します。キャンバス内の図形は `position` を持てません。`vertical.from` が `"page"` / `"margin"` のページは、`getDocumentPage` と同じく手動改ページと保存済みの自動改ページ位置で決まります。
 
-`features.formatting: false` のとき、図形の `position` の変更は図形の書式変更として拒否します。Wordとの変換は[DOCXの対応範囲](docx.md#ページ上の位置浮動配置)を参照してください。
+`features.formatting: false` のとき、図形と描画キャンバスの `position` の変更は書式変更として拒否します。Wordとの変換は[DOCXの対応範囲](docx.md#ページ上の位置浮動配置)を参照してください。
 
 ## 描画キャンバスと自動直交コネクタ
 
@@ -190,10 +190,23 @@ const route = getDocumentCanvasConnectorRoute(current.node.attrs, current.node.a
 // route.points: 自動計算した折れ線の頂点、route.bounds: 経路の矩形
 ```
 
-`getCanvases` / `getCanvas` はキャンバスのID・現在位置・保存属性を返します。図形・接続線のIDは同じキャンバス内で一意です。内部図形の座標・寸法はpxで、通常のインライン図形と同じ39種類と書式を利用します。`canvas.shape.insert` の `shape.id`、`canvas.connector.insert` の `connector.id` は省略すると生成します。
+`getCanvases` / `getCanvas` はキャンバスのID・現在位置・保存属性を返します。図形・接続線のIDは同じキャンバス内で一意です。内部図形の座標・寸法はpxで、通常のインライン図形と同じ42種類と書式を利用します。`canvas.shape.insert` の `shape.id`、`canvas.connector.insert` の `connector.id` は省略すると生成します。
 
-更新は `canvasId`、内部要素の `id`、変更する属性だけを含む `patch` で指定します。`canvas.update` はブロックの `id` と幅・高さを受け取ります。`block.delete` はキャンバス全体を削除します。1キャンバスにつき図形・接続線はそれぞれ最大500個、幅・高さは1〜16,384 pxです。一括コマンドは全体を検証してから返し、失敗時に入力を変更しません。
+更新は `canvasId`、内部要素の `id`、変更する属性だけを含む `patch` で指定します。`canvas.update` はブロックの `id` と幅・高さ・`position` を受け取ります。`block.delete` はキャンバス全体を削除します。1キャンバスにつき図形・接続線はそれぞれ最大500個、幅・高さは1〜16,384 pxです。一括コマンドは全体を検証してから返し、失敗時に入力を変更しません。
 
 端点は `{ x, y, binding?: { targetId, port } }`。`binding` があれば現在の接続先から座標を解決します。接続点は `top` / `topRight` / `right` / `bottomRight` / `bottom` / `bottomLeft` / `left` / `topLeft`。未接続の端点は指定座標を使います。`routing` は既定の `elbow` または `straight`。矢印は `startArrow` / `endArrow` に `none` / `triangle` / `openArrow` / `diamond` / `oval` / `stealth` を指定します。既定は始点なし・終点三角です。
+
+`elbow` の線は、`bends` で折れ位置を固定できます。Wordで折れ位置を調整した線を読み込んだときも、この形で保存します。
+
+```ts
+const bent = executeDocumentCommands(moved.document, {
+  type: "canvas.connector.update", canvasId: canvas.id, id: "approve-route",
+  patch: { bends: { axis: "horizontal", positions: [{ ratio: 0.25 }] } },
+});
+```
+
+`axis` は始点から出る向き（`"horizontal"` / `"vertical"`）です。`positions` は途中の区間の位置を描画順に0〜3件並べます。1件目は `axis` の方向、2件目はもう一方の方向で、交互に続きます。0件なら角は1つです。`ratio` は始点を0、終点を1とした位置、`offset` はそれに加える距離（px）です。端点の外側を通る区間は、`ratio` を0か1にして表します。
+
+`patch` で `bends` を省略すると維持し、`null` で自動に戻します。`routing: "straight"` に変えると固定も消えます。図形の移動などで接続先を横切る位置になった間は自動の経路で表示し、戻せば固定した位置に戻ります。
 
 図形の移動や寸法変更後は接続された端点を更新します。図形削除時は最後の端点位置を保持して接続を解除します。`getDocumentCanvasTarget(shape)` は共通コネクタ用の位置・輪郭情報を返します。接続先は同じキャンバスに限り、他の図形の回避や別キャンバスをまたぐ線は扱いません。

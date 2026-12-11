@@ -49,6 +49,19 @@ const PRESETS: Readonly<Record<number, string>> = { 1: "rect", 2: "roundRect", 3
 
 /** DrawingML preset name for a shape type, when one exists. */
 export const officeArtPreset = (shapeType: number): string | undefined => PRESETS[shapeType];
+/** Lines and connectors, which DrawingML keeps apart from shapes with an area. */
+export const isOfficeArtLine = ({ connector, shapeType }: OfficeArtShape): boolean => connector || shapeType === 20 || shapeType >= 32 && shapeType <= 40;
+/** DrawingML name for the stored decoration of a line end. Unknown values have none. */
+export const officeArtArrowhead = (value = 0): string | undefined => ["none", "triangle", "stealth", "diamond", "oval", "arrow"][value];
+/** DrawingML adjustments (the content of avLst) for the corner positions of a bent connector.
+ * The older formats measure them in 1/21600 of the frame. Other shapes return an empty string. */
+export function officeArtConnectorAdjustments(shape: OfficeArtShape): string {
+  const count = shape.shapeType >= 34 && shape.shapeType <= 36 ? shape.shapeType - 33 : 0;
+  return Array.from({ length: count }, (_, index) => {
+    const value = shape.properties.get(OFFICE_ART_PROPERTY.adjust + index)?.value;
+    return value === undefined ? "" : `<a:gd name="adj${index + 1}" fmla="val ${Math.round((value | 0) * 100_000 / 21_600)}"/>`;
+  }).join("");
+}
 /** Sibling records in a range. A record that runs past the range ends the list. */
 export function officeArtRecords(bytes: Uint8Array, start = 0, end = bytes.byteLength): OfficeArtRecord[] {
   const records: OfficeArtRecord[] = [], view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

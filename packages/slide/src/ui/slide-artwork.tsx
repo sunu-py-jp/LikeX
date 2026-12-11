@@ -5,6 +5,7 @@
 import type { CSSProperties } from "react";
 import type { Slide, SlideDeck, SlideElement, SlideShapeElement } from "../model/types";
 import { getSlideShapeTextRect, resolveSlideAppearance } from "../model/index";
+import { getOfficeShapePathFill } from "../model/core-office-shapes";
 import { getSlideLineMarkers } from "../render/line-markers";
 import { getSlideShapeGeometry, SHAPE_TEXT_STYLE, SLIDE_TEXT_STYLE } from "../render/render-style";
 
@@ -18,7 +19,7 @@ function Shape({ element, elements }: { element: SlideShapeElement; elements: re
   const common = { fill: element.fill, stroke: element.stroke, strokeWidth: element.strokeWidth,
     strokeLinejoin: "round" as const, vectorEffect: element.shape === "line" ? undefined : "non-scaling-stroke" as const };
   const geometry = getSlideShapeGeometry(element, elements), textRect = getSlideShapeTextRect(element);
-  const shape = geometry.kind === "paths" ? geometry.paths.map((path, index) => <path key={index} d={path.d} {...common} fill={path.fill === false ? "none" : common.fill} stroke={path.stroke === false ? "none" : common.stroke} />)
+  const shape = geometry.kind === "paths" ? geometry.paths.map((path, index) => <path key={index} d={path.d} {...common} fill={getOfficeShapePathFill(path, common.fill)} stroke={path.stroke === false ? "none" : common.stroke} />)
     : geometry.kind === "ellipse" ? <ellipse cx={geometry.cx} cy={geometry.cy} rx={geometry.rx} ry={geometry.ry} {...common} />
     : geometry.kind === "polygon" ? <polygon points={geometry.points.map(point => point.join(",")).join(" ")} {...common} />
     : geometry.kind === "polyline" ? <polyline points={geometry.points.map(point => point.join(",")).join(" ")} {...common} fill="none" strokeLinecap="round" />

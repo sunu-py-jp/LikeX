@@ -73,10 +73,12 @@ SPON、コピー、Undo／Redo、XLSXの `bodyPr.rot` / `upright` で保持し�
 | ブロック矢印 | カギ矢印・上向きカギ矢印・Uターン矢印 | `bentArrow`, `bentUpArrow`, `uturnArrow` |
 | ブロック矢印 | 左上・左右上・上下左右矢印 | `leftUpArrow`, `leftRightUpArrow`, `quadArrow` |
 | ブロック矢印 | 山形・ホームベース | `chevron`, `homePlate` |
+| 基本図形 | 円柱 | `can` |
 | 基本図形 | 五角形・六角形・八角形・星・十字 | `pentagon`, `hexagon`, `octagon`, `star5`, `plus` |
 | フローチャート | 処理・判断・端子・データ | `flowChartProcess`, `flowChartDecision`, `flowChartTerminator`, `flowChartInputOutput` |
 | フローチャート | 定義済み処理・書類・複数書類 | `flowChartPredefinedProcess`, `flowChartDocument`, `flowChartMultidocument` |
 | フローチャート | 準備・手動入力・手作業・合流・待機 | `flowChartPreparation`, `flowChartManualInput`, `flowChartManualOperation`, `flowChartMerge`, `flowChartDelay` |
+| フローチャート | 磁気ディスク・直接アクセス記憶（円柱） | `flowChartMagneticDisk`, `flowChartMagneticDrum` |
 
 `SpreadsheetShapeKind` は上記の文字列のunion型です。`SPREADSHEET_SHAPES` は `kind`・`label`・`category` を持つ一覧で、利用側の選択UIにも使えます。どちらも通常の入口と `@likex/spreadsheet/model` から公開しています。
 
@@ -242,7 +244,7 @@ LikeXも「編集時の状態と保存スナップショットを分ける」「
 
 挿入の図形メニューは「線」に直線・右向き矢印線・左向き矢印線・双方向矢印線・折れ線・矢印付き折れ線を用意します。右・左のブロック矢印は別の「ブロック矢印」グループです。線の選択はストローク付近だけで反応し、外接矩形の空白ではセルを操作できます。
 
-線には始点・終点の2つのハンドルを表示します。端点を図形に近づけると、最寄りの図形だけに8つの接続点が現れ、12画面px以内で接続します。32画面px以上離れると点の表示が消えます。接続点は上下左右・四隅方向の実際の輪郭上にあり、楕円・三角形・ひし形・ブロック矢印では矩形の角とは異なります。図形の移動・サイズ・回転・反転に接続端点が追従します。端点を外へ動かすと解除し、線全体を動かすと両端を解除します。右の設定では座標・直線／自動の折れ線・始点／終点それぞれの矢印を変更できます。折れ線も操作する端点は2つで、接続先の現在位置に合わせて直角の経路を再計算します。
+線には始点・終点の2つのハンドルを表示します。端点を図形に近づけると、最寄りの図形だけに8つの接続点が現れ、12画面px以内で接続します。32画面px以上離れると点の表示が消えます。接続点は上下左右・四隅方向の実際の輪郭上にあり、楕円・三角形・ひし形・ブロック矢印では矩形の角とは異なります。図形の移動・サイズ・回転・反転に接続端点が追従します。端点を外へ動かすと解除し、線全体を動かすと両端を解除します。右の設定では座標・直線／自動の折れ線・始点／終点それぞれの矢印を変更できます。折れ線も操作する端点は2つで、接続先の現在位置に合わせて直角の経路を再計算します。折れ位置を固定した線は経路の設定に「折れ線（折れ位置を保持）」と表示し、「自動の折れ線」を選ぶと固定を解除します。折れ位置をドラッグで動かす操作はありません。
 
 公開コマンドは `lines.insert` / `lines.update`、公開モデルAPIは `updateLineEndpoints`、`getSpreadsheetLinePoints(sheet, drawingId)`、`getSpreadsheetLineRoute(sheet, drawingId)` です。端点の取得は `{ start, end }`、経路の取得は全頂点の `points` と外接矩形の `bounds` を返します。座標はA1左上を原点とするズーム前pxで、行列見出しを含みません。
 
@@ -255,14 +257,36 @@ const result = applySpreadsheetCommands(workbook, [{
 }]);
 ```
 
-`port` は `top`, `topRight`, `right`, `bottomRight`, `bottom`, `bottomLeft`, `left`, `topLeft`。同じシートの線以外の描画だけを指定でき、自己接続・線同士の接続は拒否します。`lines.update` は `drawingId` と変更する `start?`, `end?`, `routing?`, `startArrow?`, `endArrow?` を渡します。`routing` は `"straight" | "elbow"` で、省略した新規の線は直線です。端点を省略すれば維持し、`binding` なしの端点を渡せばその端だけを解除します。矢印は `none`, `triangle`, `openArrow`, `diamond`, `oval`, `stealth` です。
+`port` は `top`, `topRight`, `right`, `bottomRight`, `bottom`, `bottomLeft`, `left`, `topLeft`。同じシートの線以外の描画だけを指定でき、自己接続・線同士の接続は拒否します。`lines.update` は `drawingId` と変更する `start?`, `end?`, `routing?`, `bends?`, `startArrow?`, `endArrow?` を渡します。`routing` は `"straight" | "elbow"` で、省略した新規の線は直線です。端点を省略すれば維持し、`binding` なしの端点を渡せばその端だけを解除します。矢印は `none`, `triangle`, `openArrow`, `diamond`, `oval`, `stealth` です。
 
 保存形式の `line.start/end` は `{ anchor: { row, column, offsetX, offsetY }, binding? }`。自由端点は行列の挿入・削除・サイズ変更に追従するセルアンカー、接続端点は対象IDと接続点から位置を解決します。接続先削除時は削除直前の座標に固定します。線だけのコピーは接続を外して形を維持し、シート全体の複製は接続先IDも複製先へ更新します。旧 `shape: "line" / "arrow"` の矩形形式は読み込みを維持し、端点操作時に新しい保存構造へ変換します。新しい線の位置・向きは `lines.update` を使い、矩形の幅・高さ・回転では編集しません。
 
 
-折れ線は `routing: "elbow"` と2つの端点を保存し、途中の曲がり角は保存せず再計算します。接続された2つの図形の外側へ回る経路を優先しますが、無関係な図形の回避は行わず、接続先が重なる場合は交差することがあります。`getDrawingBounds` は曲がり角を含む経路全体を返します。
+折れ線は `routing: "elbow"` と2つの端点を保存し、自動の曲がり角は保存せず再計算します。接続された2つの図形の外側へ回る経路を優先しますが、無関係な図形の回避は行わず、接続先が重なる場合は交差することがあります。`getDrawingBounds` は曲がり角を含む経路全体を返します。
 
-XLSXには編集可能な標準の接続線（`cxnSp`）とカスタム経路を出力し、端点・接続先・矢印を保持します。外部Excelの `bentConnector2`〜`bentConnector5` も取り込めますが、手動の経由点・調整値は保持せず、自動経路へ変換した警告を返します。Excel側で接続先を編集した際の再配線はOfficeの実装に依存し、LikeXと同じ経路になる保証はありません。
+### 折れ位置の固定
+
+`bends` を指定すると、決まった位置で曲がる線になります。Excelで折れ位置を調整した線を取り込んだときも、この形で保存します。
+
+```ts
+const fixed = applySpreadsheetCommands(workbook, [{
+  type: "lines.insert", sheetId: "design",
+  start: { x: 120, y: 90 }, end: { x: 480, y: 240 },
+  routing: "elbow", endArrow: "triangle",
+  bends: { axis: "horizontal", positions: [{ ratio: 0.25 }] },
+}]);
+```
+
+| 項目 | 内容 |
+| --- | --- |
+| `axis` | 始点から出る向き。`"horizontal"` または `"vertical"` |
+| `positions` | 途中の区間の位置を描画順に0〜3件。1件目は `axis` の方向、2件目はもう一方の方向で、交互に続きます。0件なら角は1つです |
+| `ratio` | 始点を0、終点を1とした位置。端点が動くと区間も追従します |
+| `offset?` | `ratio` に加える距離（px）。端点の外側を通る区間は、`ratio` を0か1にして表します |
+
+`routing: "elbow"` の線だけに指定できます。`lines.update` で省略すると維持し、`null` で自動に戻します。`routing: "straight"` に変えると固定も消えます。接続先の移動などで図形を横切る位置になった間は自動の経路で表示し、戻せば固定した位置に戻ります。
+
+XLSXには編集可能な標準の接続線（`cxnSp`）を出力し、端点・接続先・矢印を保持します。自動の折れ線はカスタム経路、折れ位置を固定した線は標準の `bentConnector2`〜`bentConnector5` です。外部Excelの `bentConnector2`〜`bentConnector5` は、調整した折れ位置を保持して取り込みます。斜めに回転した線と、折れ位置が接続先を横切る線は自動経路へ変更して警告を返します。Excel側で接続先を編集した際の再配線はOfficeの実装に依存し、LikeXと同じ経路になる保証はありません。
 
 
 ## 図形・テキストボックスの文字レイアウト

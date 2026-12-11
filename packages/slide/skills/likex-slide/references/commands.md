@@ -94,8 +94,8 @@ node "$skill_dir/scripts/document.mjs" apply --project "$project_dir" \
 | `type` | 引数 |
 | --- | --- |
 | `element.add` | `slideId`, `element: SlideElementInput` |
-| `line.add` | `slideId`, `start: ConnectorEndpoint`, `end: ConnectorEndpoint`, `id?`, `name?`, `stroke?`, `strokeWidth?`, `startArrow?`, `endArrow?`, `routing?` |
-| `line.update` | `slideId`, `elementId`, `start?`, `end?`, `startArrow?`, `endArrow?`, `routing?`（1項目以上） |
+| `line.add` | `slideId`, `start: ConnectorEndpoint`, `end: ConnectorEndpoint`, `id?`, `name?`, `stroke?`, `strokeWidth?`, `startArrow?`, `endArrow?`, `routing?`, `bends?` |
+| `line.update` | `slideId`, `elementId`, `start?`, `end?`, `startArrow?`, `endArrow?`, `routing?`, `bends?`（1項目以上） |
 | `element.update` | `slideId`, `elementId`, `patch: SlideElementPatch` |
 
 追加では `type` が必須で、画像はさらに `src` が必須。その他は任意で既定値を補う。共通フィールドは `id`, `name`, `x`, `y`, `width`, `height`, `rotation`, `opacity`, `locked`。保存専用の `stackOrder` をコマンドに入れない。
@@ -106,7 +106,7 @@ node "$skill_dir/scripts/document.mjs" apply --project "$project_dir" \
 | `shape` | `shape`, `cornerRadiusRatio`（roundRectのみ）, `fill`, `stroke`, `strokeWidth`, `text`, `fontSize`, `textColor` |
 | `image` | 必須 `src`、任意 `alt` |
 
-`shape` は基本図形に加え、`bentArrow`（カギ矢印）・`bentUpArrow`・`uturnArrow`・`leftUpArrow`・`leftRightUpArrow`・`quadArrow`・`chevron`・`homePlate`・`pentagon`・`hexagon`・`octagon`・`star5`・`plus` とフロー図形を指定できる。フロー図形は `flowChartProcess` / `flowChartDecision` / `flowChartTerminator` / `flowChartInputOutput` / `flowChartPredefinedProcess` / `flowChartDocument` / `flowChartMultidocument` / `flowChartPreparation` / `flowChartManualInput` / `flowChartManualOperation` / `flowChartMerge` / `flowChartDelay`。全一覧は生成Schemaのenumと公開 `SLIDE_SHAPES` が正本。これらは `element.add/update` で扱う編集可能な面の図形であり、`line.add/update` の2端点の線とは別。図形文字の色は `textColor`、テキストの色は `color`。図形にテキスト用の `bold` / `fontFamily` などは渡さない。画像はPNG / JPEG / GIF / WebP / 静的SVGのBase64 data URL。SVG文字列は公開 `createSlideSvgSource` で検証・変換する。[SVG素材の入力](image-export.md#svg素材の入力)を参照する。画像と座標の上限は [schema-guide.md](schema-guide.md) を参照する。
+`shape` は基本図形に加え、`bentArrow`（カギ矢印）・`bentUpArrow`・`uturnArrow`・`leftUpArrow`・`leftRightUpArrow`・`quadArrow`・`chevron`・`homePlate`・`pentagon`・`hexagon`・`octagon`・`star5`・`plus`・`can`（円柱）とフロー図形を指定できる。フロー図形は `flowChartProcess` / `flowChartDecision` / `flowChartTerminator` / `flowChartInputOutput` / `flowChartPredefinedProcess` / `flowChartDocument` / `flowChartMultidocument` / `flowChartPreparation` / `flowChartManualInput` / `flowChartManualOperation` / `flowChartMerge` / `flowChartDelay` / `flowChartMagneticDisk` / `flowChartMagneticDrum`（横向きの円柱）。全一覧は生成Schemaのenumと公開 `SLIDE_SHAPES` が正本。これらは `element.add/update` で扱う編集可能な面の図形であり、`line.add/update` の2端点の線とは別。図形文字の色は `textColor`、テキストの色は `color`。図形にテキスト用の `bold` / `fontFamily` などは渡さない。画像はPNG / JPEG / GIF / WebP / 静的SVGのBase64 data URL。SVG文字列は公開 `createSlideSvgSource` で検証・変換する。[SVG素材の入力](image-export.md#svg素材の入力)を参照する。画像と座標の上限は [schema-guide.md](schema-guide.md) を参照する。
 
 ```json
 [
@@ -133,7 +133,9 @@ node "$skill_dir/scripts/document.mjs" apply --project "$project_dir" \
 
 追従する線には `line.add` / `line.update` を優先する。端点は `{ "x": 0, "y": 0, "binding": { "targetId": "api-box", "port": "right" } }` の形。接続があれば座標は対象図形から解決される。portは回転前の `top/topRight/right/bottomRight/bottom/bottomLeft/left/topLeft`、楕円や三角形などでは輪郭上の8点。接続先は同一ページの非線要素に限る。追加は `start/end` が必須、更新は端点・矢印・経路の1項目以上を指定し、端点にbindingを省略するとその端を解除する。線の移動は両端を解除、接続先と同時の複製ではIDを張り替え、接続先の削除では現在座標に固定して解除する。`line.add` の線は普通のshape要素なので、重なり順と削除は `element.order/delete` を使う。
 
-直角の折れ線には `routing: "elbow"` を指定する（省略または `"straight"` は直線）。接続先の移動・リサイズ・回転に応じて折れ位置も再計算する。手動の中間点は指定せず2端点だけを編集する。接続していない別の図形は障害物として扱わないので、プレビューで重なりを確認する。矢印は `startArrow/endArrow` で独立して指定できる。`getSlideLineRoute(element, slide.elements)` は全折れ点と外接矩形を返す。
+直角の折れ線には `routing: "elbow"` を指定する（省略または `"straight"` は直線）。接続先の移動・リサイズ・回転に応じて折れ位置も再計算する。通常は中間点を指定せず2端点だけを編集する。接続していない別の図形は障害物として扱わないので、プレビューで重なりを確認する。矢印は `startArrow/endArrow` で独立して指定できる。`getSlideLineRoute(element, slide.elements)` は全折れ点と外接矩形を返す。
+
+曲がる位置を固定する場合は `bends: { axis: "horizontal" | "vertical", positions: [{ ratio, offset? }] }` を `routing: "elbow"` と合わせて指定する。`axis` は始点から出る向き、`positions`（0〜3件）は途中の区間の位置で、1件目は `axis` の方向、2件目はもう一方の方向と交互に続く。`ratio` は始点0〜終点1の割合、端点の外側は `ratio` を0か1にして `offset`（px）を加える。中央で2回曲がる横向きの線は `{ "axis": "horizontal", "positions": [{ "ratio": 0.5 }] }`。`line.update` で省略すると維持し、`null` で自動に戻す。接続先を横切る位置になった間は自動経路で表示する。
 
 ```json
 [

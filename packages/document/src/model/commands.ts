@@ -9,7 +9,7 @@ import { DOCUMENT_LIMITS, choice, identifier, number, record, text } from "./val
 import type { DocumentCommand, DocumentCommandResult, DocumentModel, DocumentRootNode, DocumentSelection } from "./types";
 
 const keys: Record<DocumentCommand["type"], readonly string[]> = {
-  "canvas.insert": ["type", "at", "width", "height", "shapes", "connectors"], "canvas.update": ["type", "id", "width", "height"],
+  "canvas.insert": ["type", "at", "width", "height", "shapes", "connectors", "position"], "canvas.update": ["type", "id", "width", "height", "position"],
   "canvas.shape.insert": ["type", "canvasId", "shape"], "canvas.shape.update": ["type", "canvasId", "id", "patch"], "canvas.shape.delete": ["type", "canvasId", "id"],
   "canvas.connector.insert": ["type", "canvasId", "connector"], "canvas.connector.update": ["type", "canvasId", "id", "patch"], "canvas.connector.delete": ["type", "canvasId", "id"],
   "text.insert": ["type", "from", "to", "text"], "text.delete": ["type", "from", "to"],

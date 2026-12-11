@@ -5,14 +5,15 @@ import { officeShapeDefinitions } from "./office-shape-data";
 export type OfficeShapePreset = keyof typeof officeShapeDefinitions;
 export type OfficeShapeCategory = "basic" | "arrows" | "flowchart";
 export type OfficeShapeGeometry = Readonly<{
-  paths: readonly Readonly<{ d: string; fill?: boolean; stroke?: boolean }>[];
+  /** Paths in drawing order. fillTone "lighten" draws the fill in a lighter tone, as Office does for the rim of a cylinder. */
+  paths: readonly Readonly<{ d: string; fill?: boolean; stroke?: boolean; fillTone?: "lighten" }>[];
   textRect: Readonly<{ left: number; top: number; width: number; height: number }>;
 }>;
 
 const labels: Readonly<Record<OfficeShapePreset, string>> = {
   rect: "四角形", roundRect: "角丸四角形", ellipse: "楕円", triangle: "三角形", rtTriangle: "直角三角形",
   diamond: "ひし形", parallelogram: "平行四辺形", trapezoid: "台形", pentagon: "五角形", hexagon: "六角形",
-  octagon: "八角形", star5: "星（5点）", plus: "十字形",
+  octagon: "八角形", star5: "星（5点）", plus: "十字形", can: "円柱",
   rightArrow: "右矢印", leftArrow: "左矢印", upArrow: "上矢印", downArrow: "下矢印",
   leftRightArrow: "左右矢印", upDownArrow: "上下矢印", bentArrow: "カギ矢印", bentUpArrow: "屈折矢印",
   uturnArrow: "Uターン矢印", leftUpArrow: "二方向矢印", leftRightUpArrow: "三方向矢印", quadArrow: "四方向矢印",
@@ -21,6 +22,7 @@ const labels: Readonly<Record<OfficeShapePreset, string>> = {
   flowChartInputOutput: "データ（入出力）", flowChartPredefinedProcess: "定義済み処理", flowChartDocument: "書類",
   flowChartMultidocument: "複数書類", flowChartPreparation: "準備", flowChartManualInput: "手操作入力",
   flowChartManualOperation: "手作業", flowChartMerge: "結合", flowChartDelay: "待機",
+  flowChartMagneticDisk: "磁気ディスク（データベース）", flowChartMagneticDrum: "直接アクセス記憶",
 };
 export const OFFICE_SHAPE_PRESETS: readonly Readonly<{ preset: OfficeShapePreset; label: string; category: OfficeShapeCategory }>[] =
   Object.freeze((Object.keys(officeShapeDefinitions) as OfficeShapePreset[]).map(preset => Object.freeze({
@@ -34,7 +36,7 @@ export function isOfficeShapePreset(value: unknown): value is OfficeShapePreset 
 type PresetDefinition = Readonly<{
   guides: readonly (readonly [string, string])[];
   rect: readonly [string, string, string, string];
-  paths: readonly Readonly<{ commands: readonly (readonly string[])[]; w?: number; h?: number; fill?: boolean; stroke?: boolean }>[];
+  paths: readonly Readonly<{ commands: readonly (readonly string[])[]; w?: number; h?: number; fill?: boolean; stroke?: boolean; fillTone?: string }>[];
 }>;
 type NumericGeometry = Readonly<{ paths: readonly ConnectorPath[]; textRect: OfficeShapeGeometry["textRect"] }>;
 const ANGLE = Math.PI / 10800000;
@@ -113,7 +115,8 @@ function numericGeometry(preset: OfficeShapePreset, width: number, height: numbe
         }
       } else throw new Error("Unsupported bundled shape path command");
     }
-    return { commands, ...(path.fill === false ? { fill: false } : {}), ...(path.stroke === false ? { stroke: false } : {}) };
+    return { commands, ...(path.fill === false ? { fill: false } : {}), ...(path.stroke === false ? { stroke: false } : {}),
+      ...(path.fillTone === "lighten" ? { fillTone: "lighten" as const } : {}) };
   });
   const [left, top, right, bottom] = definition.rect.map(value);
   return { paths, textRect: { left: left * width / w, top: top * height / h,
@@ -133,6 +136,15 @@ function pathData(commands: readonly ConnectorPathCommand[]): string {
 export function getOfficeShapeGeometry(preset: OfficeShapePreset, width: number, height: number): OfficeShapeGeometry {
   const geometry = numericGeometry(preset, width, height);
   return { paths: geometry.paths.map(({ commands, ...paint }) => ({ d: pathData(commands), ...paint })), textRect: geometry.textRect };
+}
+
+/** Fill of one path of a shape: none for outlines, and 40 % closer to white for the faces Office draws lighter.
+ * Colours other than #RGB, #RRGGBB and #RRGGBBAA are returned unchanged. */
+export function getOfficeShapePathFill(path: Readonly<{ fill?: boolean; fillTone?: "lighten" }>, fill: string): string {
+  if (path.fill === false) return "none";
+  if (!path.fillTone || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(fill)) return fill;
+  const hex = fill.length === 4 ? `#${fill.slice(1).replace(/./g, "$&$&")}` : fill;
+  return `#${[1, 3, 5].map(index => Math.round(parseInt(hex.slice(index, index + 2), 16) * 0.6 + 102).toString(16).padStart(2, "0")).join("").toUpperCase()}${hex.slice(7)}`;
 }
 
 const corners: readonly ConnectorPoint[] = [{ x: 0.5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.5 }, { x: 1, y: 1 },

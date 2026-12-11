@@ -128,4 +128,19 @@ test('shape types map to preset names where an equivalent outline exists', () =>
   assert.deepEqual([1, 2, 3, 13, 20, 32, 109, 202].map(art.officeArtPreset), ['rect', 'roundRect', 'ellipse', 'rightArrow', 'line', 'straightConnector1', 'flowChartProcess', 'rect']);
   assert.equal(art.officeArtPreset(0), undefined);
   assert.equal(art.officeArtPreset(136), undefined);
+  assert.deepEqual([undefined, 0, 1, 2, 3, 4, 5, 6].map(art.officeArtArrowhead), ['none', 'none', 'triangle', 'stealth', 'diamond', 'oval', 'arrow', undefined]);
+  const isLine = (type, flags) => art.isOfficeArtLine(art.readOfficeArtShape(...(bytes => [bytes, only(bytes)])(artContainer(0xf004, shapeHeader(1, type, flags)))));
+  assert.deepEqual([1, 19, 20, 21, 31, 32, 34, 40, 41, 132].map(type => isLine(type)), [false, false, true, false, false, true, true, true, false, false]);
+  assert.equal(isLine(0, SHAPE.connector), true);
+});
+
+test('corner positions of bent connectors become DrawingML adjustments', () => {
+  const read = (type, properties) => art.officeArtConnectorAdjustments(art.readOfficeArtShape(...(bytes => [bytes, only(bytes)])(artContainer(0xf004, shapeHeader(1, type), artProperties(properties)))));
+  // The older formats count 21,600 units along the frame; DrawingML counts 100,000.
+  assert.equal(read(34, [[0x0147, 5400]]), '<a:gd name="adj1" fmla="val 25000"/>');
+  assert.equal(read(34, [[0x0147, -2160 >>> 0]]), '<a:gd name="adj1" fmla="val -10000"/>');
+  assert.equal(read(36, [[0x0147, 27000], [0x0149, 10800]]), '<a:gd name="adj1" fmla="val 125000"/><a:gd name="adj3" fmla="val 50000"/>');
+  assert.equal(read(35, []), '');
+  // A single corner has no position, and other shapes use these properties in their own units.
+  for (const type of [1, 22, 32, 33, 38]) assert.equal(read(type, [[0x0147, 5400]]), '');
 });

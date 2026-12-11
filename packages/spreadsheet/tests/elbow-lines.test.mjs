@@ -98,7 +98,7 @@ test('XLSX keeps automatic elbow geometry, free endpoint direction, bindings, an
 });
 
 
-test('external bentConnector2 through bentConnector5 import as automatic elbow lines with explicit waypoint warning', async () => {
+test('external bentConnector2 through bentConnector5 keep their corners instead of an automatic route', async () => {
   for (const preset of ['bentConnector2', 'bentConnector3', 'bentConnector4', 'bentConnector5']) {
     const drawings = `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="952500" y="952500"/><xdr:ext cx="1905000" cy="952500"/><xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="1" name="External elbow"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:xfrm flipH="1"><a:off x="952500" y="952500"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="${preset}"><a:avLst><a:gd name="adj1" fmla="val 30000"/></a:avLst></a:prstGeom><a:noFill/><a:ln w="19050"><a:solidFill><a:srgbClr val="175066"/></a:solidFill><a:tailEnd type="triangle"/></a:ln></xdr:spPr></xdr:cxnSp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`;
     const imported = await m.importSpreadsheetXlsx(zip(fixture({ sheets: [{ name: 'External', xml: '<sheetData/><drawing r:id="drawing"/>' }], parts: {
@@ -108,8 +108,10 @@ test('external bentConnector2 through bentConnector5 import as automatic elbow l
     const line = imported.workbook.sheets[0].drawings[0];
     assert.equal(line.routing, 'elbow'); assert.equal(line.endArrow, 'triangle');
     assert.deepEqual(endpoints(imported.workbook, line.id), { start: { x: 300, y: 100 }, end: { x: 100, y: 200 } });
-    assert.ok(imported.warnings.some(warning => warning.message.includes('自動経路')));
-    orthogonal(route(imported.workbook, line.id));
+    assert.deepEqual(imported.warnings, []);
+    const actual = route(imported.workbook, line.id); orthogonal(actual);
+    assert.equal(actual.bends.positions.length, Number(preset.at(-1)) - 2);
+    if (preset !== 'bentConnector2') assert.ok(Math.abs(actual.points[1].x - 240) < .001, 'the first corner lies 30 % along the flipped line');
   }
 });
 

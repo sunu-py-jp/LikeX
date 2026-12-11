@@ -1,4 +1,4 @@
-import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, officeArtColor, officeArtFlag, officeArtPreset, officeArtRecords, officeArtString, readOfficeArtDrawing,
+import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, isOfficeArtLine, officeArtArrowhead, officeArtColor, officeArtConnectorAdjustments, officeArtFlag, officeArtPreset, officeArtRecords, officeArtString, readOfficeArtDrawing,
   type OfficeArtImage, type OfficeArtShape } from "../../core";
 import { xmlAttribute, xmlText } from "./biff";
 import { xlsColor, type XlsBook } from "./biff-book";
@@ -18,7 +18,7 @@ export type XlsDrawingResult = { xml: string | undefined; controls: boolean };
 
 const DRAWING_NAMESPACE = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", EMU_PER_PIXEL = 9525, MAX_OBJECTS = 5000;
-const ARROWHEADS = ["none", "triangle", "stealth", "diamond", "oval", "arrow"], DASHES = ["solid", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot", "dot", "dash", "lgDash", "dashDot", "lgDashDot", "lgDashDotDot"];
+const DASHES = ["solid", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot", "dot", "dash", "lgDash", "dashDot", "lgDashDot", "lgDashDotDot"];
 const NOTE = 0x19, CHART = 0x05, PICTURE = 0x08, TEXT_BOX = 0x06, LINE = 0x01, DROPDOWN = 0x14;
 const isControl = (type: number) => type === 0x07 || type >= 0x0b && type <= 0x14;
 
@@ -76,12 +76,12 @@ export function convertXlsDrawing(input: XlsDrawingInput): XlsDrawingResult {
         `<xdr:spPr>${transform}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`);
     }
     const lined = officeArtFlag(shape, P.lineFlags, 0x08, true), dash = DASHES[shape.properties.get(P.lineDash)?.value ?? 0];
-    const start = ARROWHEADS[shape.properties.get(P.lineStart)?.value ?? 0], end = ARROWHEADS[shape.properties.get(P.lineEnd)?.value ?? 0];
+    const start = officeArtArrowhead(shape.properties.get(P.lineStart)?.value), end = officeArtArrowhead(shape.properties.get(P.lineEnd)?.value);
     const line = lined ? `<a:ln w="${shape.properties.get(P.lineWidth)?.value ?? 9525}">${solid(color(shape.properties.get(P.lineColor)?.value, "000000"))}${dash && dash !== "solid" ? `<a:prstDash val="${dash}"/>` : ""}` +
       `${start && start !== "none" ? `<a:headEnd type="${start}"/>` : ""}${end && end !== "none" ? `<a:tailEnd type="${end}"/>` : ""}</a:ln>` : "<a:ln><a:noFill/></a:ln>";
     const preset = officeArtPreset(shape.shapeType);
-    if (shape.connector || shape.shapeType === 20 || shape.shapeType >= 32 && shape.shapeType <= 40 || object?.type === LINE)
-      return wrap(`<xdr:cxnSp><xdr:nvCxnSpPr>${identity}<xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr>${transform}<a:prstGeom prst="${preset ?? "line"}"><a:avLst/></a:prstGeom>${line}</xdr:spPr></xdr:cxnSp>`);
+    if (isOfficeArtLine(shape) || object?.type === LINE)
+      return wrap(`<xdr:cxnSp><xdr:nvCxnSpPr>${identity}<xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr>${transform}<a:prstGeom prst="${preset ?? "line"}"><a:avLst>${officeArtConnectorAdjustments(shape)}</a:avLst></a:prstGeom>${line}</xdr:spPr></xdr:cxnSp>`);
     const textBox = shape.shapeType === 202 || object?.type === TEXT_BOX, filled = officeArtFlag(shape, P.fillFlags, 0x10, true), fillType = shape.properties.get(P.fillType)?.value ?? 0;
     const fill = !filled ? "<a:noFill/>" : fillType !== 0 ? "<a:gradFill/>" : solid(color(shape.properties.get(P.fillColor)?.value, "FFFFFF"));
     const font = book.fonts[0], horizontal = [undefined, "l", "ctr", "r", "just"][(object?.alignment ?? 0) >> 1 & 7], vertical = [undefined, "t", "ctr", "b"][(object?.alignment ?? 0) >> 4 & 7];

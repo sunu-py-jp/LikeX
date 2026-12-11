@@ -103,7 +103,7 @@ IDは空白を含まない1〜200文字。スライドIDは資料内で一意、
 
 `shape: "line"` だけは任意の `line: { start, end }` を持つ。両端は資料内pxの `{x,y,binding?:{targetId,port}}`。接続先は同じページの線以外の要素、portは `top/topRight/right/bottomRight/bottom/bottomLeft/left/topLeft`。存在しないID・他ページ・自己参照・他の線への接続を拒否する。保存座標は接続先の位置・サイズ・回転に追従して更新され、対象削除時には座標を残してbindingを除く。線を含めた複製では同時にコピーする対象だけ新IDへ張り替える。端点を持たない旧線の矩形・回転・描画は維持し、端点編集で新フィールドを追加する。水平・垂直・同一点の線も許可し、互換用width/heightは最小1px、rotationは0に正規化する。線直属に任意の `startArrow/endArrow: "none" | "triangle" | "openArrow" | "diamond" | "oval" | "stealth"` を持ち、省略値はnone。通常図形への指定は拒否する。新フィールドはversion 1の追加機能で、旧ライブラリへ渡す場合は対応版への更新が必要。
 
-線直属の `routing?: "straight" | "elbow"` は省略時straight。elbowは2端点と接続先の輪郭から直交経路を計算し、`x/y/width/height` は折れ点を含む外接矩形へ正規化する。中間の折れ点は保存しない。通常図形のrouting指定は拒否する。PPTXでは編集可能な接続線のカスタム経路と接続情報を出力し、再読み込み時にelbowへ戻す。外部PPTXの `bentConnector2`〜`bentConnector5` は自動経路へ変換して診断する。
+線直属の `routing?: "straight" | "elbow"` は省略時straight。elbowは2端点と接続先の輪郭から直交経路を計算し、`x/y/width/height` は折れ点を含む外接矩形へ正規化する。自動の折れ点は保存しない。曲がる位置を固定した線だけが任意の `bends: { axis, positions: [{ ratio, offset? }] }` を持つ（最大3件、elbow専用）。通常図形のrouting指定は拒否する。PPTXでは編集可能な接続線のカスタム経路と接続情報を出力し、再読み込み時にelbowへ戻す。外部PPTXの `bentConnector2`〜`bentConnector5` は調整した折れ位置を `bends` として取り込み、同じ標準形状で書き戻す。斜めに回転した線と、折れ位置が接続先を横切る線は自動経路へ変えて診断する。
 
 ## 埋め込み画像
 

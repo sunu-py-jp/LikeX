@@ -139,7 +139,7 @@ export async function exportDocumentDocx(input: DocumentModel, options: Document
   // of the body are placed; in a list or a table the block is written in the text, where it is shown.
   let content = "", anchored = "";
   for (const node of document.content.content as Node[]) {
-    const position = node.type === "image" || node.type === "shape" ? node.attrs?.position as DocumentBlockPosition | null | undefined : undefined;
+    const position = ["image", "shape", "drawing_canvas"].includes(node.type) ? node.attrs?.position as DocumentBlockPosition | null | undefined : undefined;
     if (position) { anchored += writeDocxAnchoredRun(block(node), position, drawingId); continue; }
     if (anchored && (node.type === "paragraph" || node.type === "heading")) content += paragraph(node, undefined, anchored);
     else content += `${anchored ? `<w:p>${anchored}</w:p>` : ""}${block(node)}`;

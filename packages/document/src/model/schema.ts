@@ -42,7 +42,7 @@ const nodes: Record<string, NodeSpec> = {
       return { src: image.src, alt: node.getAttribute("alt") || "", width, height, ...(position ? { position } : {}) };
     } catch { return false; }
   } }], toDOM: node => ["img", { ...node.attrs, id: undefined, position: undefined, "data-document-id": node.attrs.id, ...blockPositionDom(node.attrs.position) }] },
-  drawing_canvas: { group: "block", atom: true, draggable: true, attrs: { id, width: { default: 600 }, height: { default: 360 }, shapes: { default: [] }, connectors: { default: [] } },
+  drawing_canvas: { group: "block", atom: true, draggable: true, attrs: { id, width: { default: 600 }, height: { default: 360 }, shapes: { default: [] }, connectors: { default: [] }, position: { default: null } },
     parseDOM: [{ tag: "div[data-document-canvas]", getAttrs: node => { try { return normalizeCanvasAttributes(JSON.parse(node.getAttribute("data-canvas-attrs") ?? "null")); } catch { return false; } } }], toDOM: node => canvasDom(node.attrs) },
   shape: { group: "block", atom: true, draggable: true, attrs: {
     id, preset: {}, text: { default: "" }, width: { default: 240 }, height: { default: 140 },

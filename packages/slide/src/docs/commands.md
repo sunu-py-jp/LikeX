@@ -121,8 +121,8 @@ const json = serializeSlideDeck(result.deck);
 | `slide.move` | `slideId`, `index`（0始まりの移動先） |
 | `slide.update` | `slideId`, `patch: { name?, background?, notes? }` |
 | `slide.replaceContent` | `slideId`, `elements: SlideElementInput[]`, `name?`, `background?`, `notes?`, `animations?` |
-| `line.add` | `slideId`, `start`, `end`, `id?`, `name?`, `stroke?`, `strokeWidth?`, `startArrow?`, `endArrow?`, `routing?` |
-| `line.update` | `slideId`, `elementId`, `start?`, `end?`, `startArrow?`, `endArrow?`, `routing?`（1項目以上） |
+| `line.add` | `slideId`, `start`, `end`, `id?`, `name?`, `stroke?`, `strokeWidth?`, `startArrow?`, `endArrow?`, `routing?`, `bends?` |
+| `line.update` | `slideId`, `elementId`, `start?`, `end?`, `startArrow?`, `endArrow?`, `routing?`, `bends?`（1項目以上） |
 | `element.add` | `slideId`, `element` |
 | `element.update` | `slideId`, `elementId`, `patch` |
 | `element.delete` / `element.duplicate` | `slideId`, `elementIds` |
@@ -174,7 +174,21 @@ const detached = applySlideCommands(connected.deck, {
 
 水平・垂直・逆方向の直線、始終点が同じ点も指定できます。同一点の線は丸い点として表示します。保存用の外接矩形は従来の正寸法契約に合わせ最小1pxですが、線の実際の端点は変更しません。端点の座標は−100,000〜100,000、両端の差は各軸100,000px以下です。旧 `shape: "line"` は読み込み時に描画を変えず、端点編集時に任意の `line: { start, end }` を追加します。`getSlideLineEndpoints` は旧線も含めた現在の端点を返します。
 
-`routing: "elbow"` は始終点から直角に折れる経路を自動計算します。省略または `"straight"` は従来の直線です。接続した図形の位置・サイズ・回転に合わせて端点と折れ位置を更新し、接続先の外側を通る経路を選びます。未接続の別図形を含むページ全体の障害物回避や、折れ位置の手動編集は対象外です。`getSlideLineRoute(lineElement, slide.elements)` はcreate/parse/applyで正規化した現在の要素を受け取り、描画と同じ資料内座標の `points` と `bounds` を返します。第2引数は接続先の輪郭と回転を考慮するために渡してください。保存するのは2端点・接続・経路の種類で、折れ位置は派生値です。
+`routing: "elbow"` は始終点から直角に折れる経路を自動計算します。省略または `"straight"` は従来の直線です。接続した図形の位置・サイズ・回転に合わせて端点と折れ位置を更新し、接続先の外側を通る経路を選びます。未接続の別図形を含むページ全体の障害物回避や、折れ位置をドラッグで動かす操作は対象外です。`getSlideLineRoute(lineElement, slide.elements)` はcreate/parse/applyで正規化した現在の要素を受け取り、描画と同じ資料内座標の `points` と `bounds` を返します。第2引数は接続先の輪郭と回転を考慮するために渡してください。保存するのは2端点・接続・経路の種類で、自動の折れ位置は派生値です。
+
+折れ位置を固定する場合は、`routing: "elbow"` と合わせて `bends` を指定します。PowerPointで折れ位置を調整した線を取り込んだときも、この形で保存します。
+
+```ts
+const bent = applySlideCommands(deck, [{
+  type: "line.add", slideId, start: { x: 120, y: 90 }, end: { x: 480, y: 240 },
+  routing: "elbow", endArrow: "triangle",
+  bends: { axis: "horizontal", positions: [{ ratio: 0.25 }] },
+}]);
+```
+
+`axis` は始点から出る向き（`"horizontal"` / `"vertical"`）です。`positions` は途中の区間の位置を描画順に0〜3件並べます。1件目は `axis` の方向、2件目はもう一方の方向で、交互に続きます。0件なら角は1つです。`ratio` は始点を0、終点を1とした位置、`offset` はそれに加える距離（px）です。端点の外側を通る区間は、`ratio` を0か1にして表します。
+
+`line.update` で `bends` を省略すると維持し、`null` で自動に戻します。`routing: "straight"` に変えると固定も消えます。接続先の移動などで図形を横切る位置になった間は自動の経路で表示し、戻せば固定した位置に戻ります。書式パネルの経路は「折れ線（折れ位置を保持）」と表示し、「自動の折れ線」を選ぶと固定を解除します。
 
 矢印は線直属の `startArrow` / `endArrow` で `none/triangle/openArrow/diamond/oval/stealth` を指定します（省略時none）。`line.update` は矢印だけの更新も可能です。GUIの線メニューは直線・右向き矢印線・左向き矢印線・双方向矢印線と、それぞれの折れ線を用意し、書式パネルで経路と各端の矢印を変更できます。図形の太い右矢印 `shape: "arrow"`・左矢印 `shape: "leftArrow"` とは別です。
 
@@ -356,7 +370,7 @@ const result = applySlideCommands(deck, {
 });
 ```
 
-主な追加名は `bentArrow`（カギ矢印）、`bentUpArrow`、`uturnArrow`、`leftUpArrow`、`leftRightUpArrow`、`quadArrow`、`chevron`、`homePlate`、`pentagon`、`hexagon`、`octagon`、`star5`、`plus` です。フロー図には `flowChartProcess`、`flowChartDecision`、`flowChartTerminator`、`flowChartInputOutput`、`flowChartPredefinedProcess`、`flowChartDocument`、`flowChartMultidocument`、`flowChartPreparation`、`flowChartManualInput`、`flowChartManualOperation`、`flowChartMerge`、`flowChartDelay` を使えます。全一覧は `SLIDE_SHAPES` が正本です。既存の右ブロック矢印は引き続き `arrow`（Officeでは `rightArrow`）、線は `line.add` / `line.update` で扱います。カギ矢印は面を持つ図形で、端点を持つ折れ線コネクターではありません。
+主な追加名は `bentArrow`（カギ矢印）、`bentUpArrow`、`uturnArrow`、`leftUpArrow`、`leftRightUpArrow`、`quadArrow`、`chevron`、`homePlate`、`pentagon`、`hexagon`、`octagon`、`star5`、`plus`、`can`（円柱）です。フロー図には `flowChartProcess`、`flowChartDecision`、`flowChartTerminator`、`flowChartInputOutput`、`flowChartPredefinedProcess`、`flowChartDocument`、`flowChartMultidocument`、`flowChartPreparation`、`flowChartManualInput`、`flowChartManualOperation`、`flowChartMerge`、`flowChartDelay`、`flowChartMagneticDisk`（磁気ディスク）、`flowChartMagneticDrum`（直接アクセス記憶）を使えます。全一覧は `SLIDE_SHAPES` が正本です。既存の右ブロック矢印は引き続き `arrow`（Officeでは `rightArrow`）、線は `line.add` / `line.update` で扱います。カギ矢印は面を持つ図形で、端点を持つ折れ線コネクターではありません。
 
 文字領域は図形に合わせて決まり、`getSlideShapeTextRect` が返す領域を、UI、PNG、文字収まりの診断で共有します。追加図形も8接続点に線を接続できます。SLON version 1の追加プリセットとして保存します。新しい図形を含むファイルを以前の実装で開くには、対応版への更新が必要です。
 

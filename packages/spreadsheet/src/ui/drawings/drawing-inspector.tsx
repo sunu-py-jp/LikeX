@@ -67,9 +67,9 @@ function DrawingInspectorSession({ controller: c, drawing }: { controller: Sprea
       {line[endpoint].binding && <span>{endpoint === "start" ? "始点" : "終点"}は図形に接続中</span>}
     </div>)}
     {isSpreadsheetLine(drawing) && <label className="lxs-object-property"><span>線の経路</span>
-      <select aria-label="線の経路" disabled={c.disabled || c.requesting} value={drawing.routing ?? "straight"}
-        onChange={event => c.afterCommit(() => c.afterCommand({ type: "lines.update", sheetId: c.activeSheet.id, drawingId: drawing.id, routing: event.target.value as "straight" | "elbow" }))}>
-        <option value="straight">直線</option><option value="elbow">自動の折れ線</option>
+      <select aria-label="線の経路" disabled={c.disabled || c.requesting} value={drawing.bends ? "fixed" : drawing.routing ?? "straight"}
+        onChange={event => { const routing = event.target.value; if (routing === "straight" || routing === "elbow") c.afterCommit(() => c.afterCommand({ type: "lines.update", sheetId: c.activeSheet.id, drawingId: drawing.id, routing, ...(drawing.bends ? { bends: null } : {}) })); }}>
+        <option value="straight">直線</option><option value="elbow">自動の折れ線</option>{drawing.bends && <option value="fixed">折れ線（折れ位置を保持）</option>}
       </select></label>}
     {isSpreadsheetLine(drawing) && (["start", "end"] as const).map(endpoint => <label key={`${endpoint}-arrow`} className="lxs-object-property"><span>{endpoint === "start" ? "始点の矢印" : "終点の矢印"}</span>
       <select aria-label={endpoint === "start" ? "始点の矢印" : "終点の矢印"} disabled={c.disabled || c.requesting} value={drawing[endpoint === "start" ? "startArrow" : "endArrow"] ?? (endpoint === "end" && drawing.shape === "arrow" ? "triangle" : "none")}

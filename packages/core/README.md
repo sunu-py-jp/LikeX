@@ -18,7 +18,7 @@ XMLの通常解析と逐次解析は、DTD・外部エンティティを受け�
 
 `ConnectorEndpoint` / `ConnectorBinding` と `getConnectorPortPoint` / `findNearestConnectorPort` は、線の2端点と図形の8接続点を扱います。未ズームの文書座標、中心回転、左右・上下反転、最短吸着、2点の外接矩形と座標変換を共通化します。[線の端点と接続点](https://github.com/sunu-py-jp/LikeX/blob/main/packages/core/docs/connectors.md)を参照してください。
 
-`@likex/core/office-shapes`（通常の入口からも利用可能）の `OFFICE_SHAPE_PRESETS` / `getOfficeShapeGeometry` / `getOfficeShapeOutline` は、カギ矢印・Uターン矢印など39種類のOffice標準図形のパス・文字領域・接続輪郭を提供します。[Office標準図形](https://github.com/sunu-py-jp/LikeX/blob/main/packages/core/docs/office-shapes.md)を参照してください。定義データのApache-2.0表記は[NOTICE](NOTICE)に保持しています。
+`@likex/core/office-shapes`（通常の入口からも利用可能）の `OFFICE_SHAPE_PRESETS` / `getOfficeShapeGeometry` / `getOfficeShapeOutline` は、カギ矢印・Uターン矢印・円柱など42種類のOffice標準図形のパス・文字領域・接続輪郭を提供します。[Office標準図形](https://github.com/sunu-py-jp/LikeX/blob/main/packages/core/docs/office-shapes.md)を参照してください。定義データのApache-2.0表記は[NOTICE](NOTICE)に保持しています。
 
 `createPrimaryColorPalette(color, "light" | "dark")` は `#RGB` / `#RRGGBB` のUI色から `{ primary, onPrimary, primaryHover, accent, selection }` を返します。未指定・不正な色は `undefined` です。SpreadsheetとLikeSlideでは `primaryColor` Propsに指定すると内部で適用され、文書の配色は変更しません。
 

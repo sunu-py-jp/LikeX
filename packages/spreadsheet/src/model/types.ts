@@ -3,8 +3,8 @@ import type { SpreadsheetCellBorders } from "./formatting/types";
 import type { SpreadsheetDataValidation } from "./data-validation";
 import type { SpreadsheetTable } from "./tables/types";
 import type { SpreadsheetShapeKind } from "./shapes";
-import type { ConnectorArrowhead, ConnectorBinding, ConnectorEndpoint } from "./core-connectors";
-export type { ConnectorArrowhead as SpreadsheetLineArrowhead, ConnectorBinding as SpreadsheetLineBinding, ConnectorEndpoint as SpreadsheetLineEndpoint, ConnectorPort as SpreadsheetLinePort } from "./core-connectors";
+import type { ConnectorArrowhead, ConnectorBends, ConnectorBinding, ConnectorEndpoint } from "./core-connectors";
+export type { ConnectorArrowhead as SpreadsheetLineArrowhead, ConnectorBends as SpreadsheetLineBends, ConnectorBinding as SpreadsheetLineBinding, ConnectorEndpoint as SpreadsheetLineEndpoint, ConnectorPort as SpreadsheetLinePort } from "./core-connectors";
 
 export type SpreadsheetCellFormat = {
   bold?: boolean;
@@ -106,6 +106,8 @@ export type SpreadsheetShapeDrawing = SpreadsheetDrawingBase & SpreadsheetDrawin
   line?: SpreadsheetLine;
   /** Two-endpoint routing. Omitted means straight; elbow is recalculated from current targets. */
   routing?: SpreadsheetLineRouting;
+  /** Fixed corners of an elbow, such as those of an imported Excel connector. Omitted chooses the route automatically. */
+  bends?: ConnectorBends;
   /** End markers. Legacy shape:arrow defaults its end to triangle; otherwise none. */
   startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead;
   /** Optional shape text; omitted formatting uses 16 px, #1f2937 and normal weight. */
@@ -139,7 +141,9 @@ export type SpreadsheetDrawingPatch = Partial<Omit<SpreadsheetDrawingBase, "id">
    * @maximum 400
    */
   fontSize: number; color: string; background: string; bold: boolean;
-  line: SpreadsheetLine; routing: SpreadsheetLineRouting; startArrow: ConnectorArrowhead; endArrow: ConnectorArrowhead;
+  line: SpreadsheetLine; routing: SpreadsheetLineRouting;
+  /** null returns an elbow to its automatic route. */
+  bends: ConnectorBends | null; startArrow: ConnectorArrowhead; endArrow: ConnectorArrowhead;
 }>;
 export type SpreadsheetComment = { id: string; text: string; author?: string };
 /** Inclusive, zero-based rectangle. The top-left cell stores the merged value and comment. */

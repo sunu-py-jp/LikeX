@@ -12,8 +12,8 @@ import { applySlideMaster } from "./master-application";
 const COMMAND_KEYS: Record<SlideCommand["type"], readonly string[]> = {
   "deck.applyMaster": ["type", "library", "layoutId", "layoutsBySlideId"],
   "masters.import": ["type", "library"], "slide.applyLayout": ["type", "slideId", "layoutId"], "slide.detachLayout": ["type", "slideId"],
-  "line.add": ["type", "slideId", "start", "end", "id", "name", "stroke", "strokeWidth", "startArrow", "endArrow", "routing"],
-  "line.update": ["type", "slideId", "elementId", "start", "end", "startArrow", "endArrow", "routing"],
+  "line.add": ["type", "slideId", "start", "end", "id", "name", "stroke", "strokeWidth", "startArrow", "endArrow", "routing", "bends"],
+  "line.update": ["type", "slideId", "elementId", "start", "end", "startArrow", "endArrow", "routing", "bends"],
   "deck.rename": ["type", "title"], "deck.resize": ["type", "width", "height"],
   "slide.add": ["type", "afterId", "slide", "layoutId"], "slide.delete": ["type", "slideId"],
   "slide.duplicate": ["type", "slideId"], "slide.move": ["type", "slideId", "index"],
@@ -41,6 +41,11 @@ function requireUnlocked(elements: readonly SlideElement[]) {
   if (elements.some(element => element.locked)) throw new Error("ロックされた要素は変更できません");
 }
 
+/** Fixed corners belong to an elbow: they leave with it, and null returns to the automatic route. */
+function releaseBends<T extends object>(element: T, requested: unknown): T {
+  if (requested === null || requested === undefined && Reflect.get(element, "routing") !== "elbow") Reflect.deleteProperty(element, "bends");
+  return element;
+}
 function updateSlide(deck: SlideDeck, slide: Slide, patch: Partial<Slide>): SlideDeck {
   const updated = normalizeSlide({ ...slide, ...patch });
   return normalizeSlideDeck({ ...deck, slides: deck.slides.map(current => current.id === slide.id ? updated : current) });
@@ -152,7 +157,7 @@ function applyOne(deck: SlideDeck, input: unknown): Omit<SlideCommandResult, "ch
   }
   if (type === "line.add") {
     const line = normalizeSlideLine({ start: raw.start, end: raw.end });
-    const options = Object.fromEntries(["id", "name", "stroke", "strokeWidth", "startArrow", "endArrow", "routing"].filter(key => raw[key] !== undefined).map(key => [key, raw[key]]));
+    const options = Object.fromEntries(["id", "name", "stroke", "strokeWidth", "startArrow", "endArrow", "routing", "bends"].filter(key => raw[key] !== undefined).map(key => [key, raw[key]]));
     const element = createSlideElement({ type: "shape", shape: "line", ...options, ...slideLineGeometry(line), line });
     return { deck: updateSlide(deck, slide, { elements: [...slide.elements, element] }), slideId: slide.id, elementIds: [element.id] };
   }
@@ -160,11 +165,11 @@ function applyOne(deck: SlideDeck, input: unknown): Omit<SlideCommandResult, "ch
     const id = identifier(raw.elementId), element = slide.elements.find(item => item.id === id);
     if (!element || !isSlideLine(element)) throw new Error("操作する線が見つかりません");
     requireUnlocked([element]);
-    if (["start", "end", "startArrow", "endArrow", "routing"].every(key => raw[key] === undefined)) throw new Error("端点・矢印・経路のいずれかを指定してください");
+    if (["start", "end", "startArrow", "endArrow", "routing", "bends"].every(key => raw[key] === undefined)) throw new Error("端点・矢印・経路・折れ位置のいずれかを指定してください");
     const previous = getSlideLineEndpoints(element);
     const line = normalizeSlideLine({ start: raw.start ?? previous.start, end: raw.end ?? previous.end });
-    const markers = Object.fromEntries(["startArrow", "endArrow", "routing"].filter(key => raw[key] !== undefined).map(key => [key, raw[key]]));
-    const updated = normalizeSlideElement({ ...element, ...slideLineGeometry(line), line, ...markers });
+    const markers = Object.fromEntries(["startArrow", "endArrow", "routing", "bends"].filter(key => raw[key] !== undefined).map(key => [key, raw[key]]));
+    const updated = normalizeSlideElement(releaseBends({ ...element, ...slideLineGeometry(line), line, ...markers }, raw.bends));
     return { deck: updateSlide(deck, slide, { elements: slide.elements.map(item => item.id === id ? updated : item) }), slideId: slide.id, elementIds: [id] };
   }
   if (type === "element.add") {
@@ -181,9 +186,9 @@ function applyOne(deck: SlideDeck, input: unknown): Omit<SlideCommandResult, "ch
       const line = transformSlideLine(element, source);
       Object.assign(source, slideLineGeometry(line), { line });
     }
-    if (isSlideLine(element) && patch.shape !== undefined && patch.shape !== "line") for (const key of ["line", "startArrow", "endArrow", "routing"]) Reflect.deleteProperty(source, key);
+    if (isSlideLine(element) && patch.shape !== undefined && patch.shape !== "line") for (const key of ["line", "startArrow", "endArrow", "routing", "bends"]) Reflect.deleteProperty(source, key);
     if (element.type === "shape" && element.shape === "roundRect" && patch.shape !== undefined && patch.shape !== "roundRect" && !Object.hasOwn(patch, "cornerRadiusRatio")) Reflect.deleteProperty(source, "cornerRadiusRatio");
-    const updated = normalizeSlideElement(source);
+    const updated = normalizeSlideElement(releaseBends(source, patch.bends));
     if (sameSlideElement(element, updated)) return { ...unchanged, slideId: slide.id, elementIds: [id] };
     if (element.locked && Object.keys(patch).some(key => key !== "locked" && Reflect.get(element, key) !== Reflect.get(updated, key)))
       throw new Error("ロックされた要素は変更できません。先にロックを解除してください");

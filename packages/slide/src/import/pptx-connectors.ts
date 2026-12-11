@@ -1,7 +1,7 @@
 import { OFFICE_SHAPE_PRESETS } from "../model/core-office-shapes";
 import { CONNECTOR_PORTS, connectorLocalToWorld, isConnectorArrowhead, type ConnectorArrowhead, type ConnectorPort } from "../core";
 import { getOfficePresetConnectorPort, readOfficeConnectorShapeTag, readOfficeElbowConnectorEndpoints } from "../ooxml";
-import { isSlideLine } from "../model/lines";
+import { getSlideLineRoute, isSlideLine, resolveSlideLines } from "../model/lines";
 import type { SlideElement, SlideLineGeometry, SlideShapeKind } from "../model/types";
 import { child, children, nonVisual, type Node, type PptxContext, type Relations } from "./pptx-reader";
 
@@ -59,7 +59,7 @@ export function resolvePptxConnections(elements: SlideElement[], sources: readon
         port = CONNECTOR_PORTS[index];
       else if (!geometry) {
         const preset = child(props, "prstGeom");
-        if (preset && (preset.attributes.prst === "roundRect" || !children(child(preset, "avLst"), "gd").length))
+        if (preset && (["roundRect", "can"].includes(preset.attributes.prst) || !children(child(preset, "avLst"), "gd").length))
           port = getOfficePresetConnectorPort(preset.attributes.prst, index);
       }
       if (!port) { warning(); return; }
@@ -73,4 +73,8 @@ export function resolvePptxConnections(elements: SlideElement[], sources: readon
       end: { ...element.line.end, ...(end ? { binding: end } : {}) },
     } };
   }
+  if (!elements.some(element => isSlideLine(element) && element.bends && (element.line?.start.binding || element.line?.end.binding))) return;
+  const placed = resolveSlideLines(elements);
+  for (const element of placed) if (isSlideLine(element) && element.bends && !getSlideLineRoute(element, placed).bends)
+    context.warn("接続先の図形を横切る折れ線を、図形を避ける自動の直交経路へ変更しました", { code: "appearance-adjusted", action: "adjustment", elementId: element.id, elementName: element.name });
 }

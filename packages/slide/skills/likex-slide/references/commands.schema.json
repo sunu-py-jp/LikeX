@@ -331,7 +331,11 @@
         },
         "routing": {
           "$ref": "#/$defs/SlideShapeElement_routing",
-          "description": "Automatic orthogonal routing; omitted means a straight segment."
+          "description": "Orthogonal routing around the bound shapes; omitted means a straight segment."
+        },
+        "bends": {
+          "$ref": "#/$defs/SlideShapeElement_bends",
+          "description": "Only routing:elbow. Keeps these corners instead of choosing a route; omitted means automatic corners."
         },
         "startArrow": {
           "$ref": "#/$defs/SlideShapeElement_startArrow",
@@ -398,6 +402,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "leftArrow",
         "rtTriangle",
         "parallelogram",
@@ -424,8 +431,8 @@
         "flowChartManualInput",
         "flowChartManualOperation",
         "flowChartMerge",
-        "leftRightUpArrow",
-        "arrow"
+        "arrow",
+        "leftRightUpArrow"
       ]
     },
     "SlideLineGeometry": {
@@ -496,6 +503,59 @@
         "straight",
         "elbow"
       ]
+    },
+    "SlideShapeElement_bends": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/SlideShapeElement_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SlideShapeElement_bends_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "SlideShapeElement_bends_axis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "SlideShapeElement_bends_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SlideShapeElement_bends_positions_item"
+      }
+    },
+    "SlideShapeElement_bends_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
+      ],
+      "additionalProperties": false
     },
     "SlideShapeElement_startArrow": {
       "enum": [
@@ -1287,9 +1347,13 @@
         "stroke": {
           "type": "string"
         },
+        "bends": {
+          "$ref": "#/$defs/SlideShapeElement_bends",
+          "description": "Only routing:elbow. Keeps these corners instead of choosing a route; omitted means automatic corners."
+        },
         "routing": {
           "$ref": "#/$defs/SlideShapeElement_routing",
-          "description": "Automatic orthogonal routing; omitted means a straight segment."
+          "description": "Orthogonal routing around the bound shapes; omitted means a straight segment."
         },
         "cornerRadiusRatio": {
           "type": "number",
@@ -1347,6 +1411,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "leftArrow",
         "rtTriangle",
         "parallelogram",
@@ -1373,8 +1440,8 @@
         "flowChartManualInput",
         "flowChartManualOperation",
         "flowChartMerge",
-        "leftRightUpArrow",
-        "arrow"
+        "arrow",
+        "leftRightUpArrow"
       ]
     },
     "SlideElementInput_3": {
@@ -1504,6 +1571,9 @@
         },
         "routing": {
           "$ref": "#/$defs/SlideShapeElement_routing"
+        },
+        "bends": {
+          "$ref": "#/$defs/SlideShapeElement_bends"
         }
       },
       "required": [
@@ -1540,6 +1610,9 @@
         },
         "routing": {
           "$ref": "#/$defs/SlideShapeElement_routing"
+        },
+        "bends": {
+          "$ref": "#/$defs/SlideCommand_16_bends"
         }
       },
       "required": [
@@ -1548,6 +1621,16 @@
         "elementId"
       ],
       "additionalProperties": false
+    },
+    "SlideCommand_16_bends": {
+      "anyOf": [
+        {
+          "const": null
+        },
+        {
+          "$ref": "#/$defs/SlideShapeElement_bends"
+        }
+      ]
     },
     "SlideCommand_17": {
       "type": "object",
@@ -1712,7 +1795,7 @@
         },
         "routing": {
           "$ref": "#/$defs/SlideShapeElement_routing",
-          "description": "Automatic orthogonal routing; omitted means a straight segment."
+          "description": "Orthogonal routing around the bound shapes; omitted means a straight segment."
         },
         "cornerRadiusRatio": {
           "type": "number",
@@ -1749,6 +1832,9 @@
         },
         "textColor": {
           "type": "string"
+        },
+        "bends": {
+          "$ref": "#/$defs/SlideCommand_16_bends"
         }
       },
       "additionalProperties": false

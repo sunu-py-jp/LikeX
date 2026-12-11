@@ -4,7 +4,7 @@ import { createSlideSvgSource } from "../model/svg-source";
 import { validateSlideImageSource } from "../model/image-source";
 import type { SlideElement, SlideShapeKind } from "../model/types";
 import { child, children, attribute, localName, plainText, nonVisual, placeholder, color, readFill, type Node, type Theme, type PptxContext, type Relations } from "./pptx-reader";
-import { readOfficeConnectorShapeTag, readOfficeConnectorCornerRadiusRatio, readOfficeElbowConnectorEndpoints } from "../ooxml";
+import { readOfficeConnectorShapeTag, readOfficeConnectorCornerRadiusRatio, readOfficeElbowConnectorEndpoints, readOfficeBentConnector } from "../ooxml";
 import { PPTX_SHAPE_KINDS, readPptxArrowhead, readPptxLineEndpoints } from "./pptx-connectors";
 
 type ElementContext = { context: PptxContext; theme: Theme; mapping: Record<string, string>; links: Relations; defaults: Node[] };
@@ -134,7 +134,9 @@ export async function readElement(chain: Node[], options: ElementContext, id: st
   const elbow = kind === "cxnSp" && (/^bentConnector[2-5]$/.test(preset) || !!readOfficeElbowConnectorEndpoints(child(props, "custGeom")));
   if (kind === "cxnSp" && !elbow && (child(props, "custGeom") || !["line", "straightConnector1"].includes(preset))) context.warn("折れ線・曲線の接続線を2端点を結ぶ直線へ変更しました", { code: "content-approximated", action: "approximation" });
   else if (kind !== "cxnSp" && (!PPTX_SHAPE_KINDS[preset] || child(props, "custGeom") && !customTag)) context.warn("未対応の図形・自由曲線を長方形へ変更しました", { code: "content-approximated", action: "approximation" });
-  if (elbow && /^bentConnector[2-5]$/.test(preset)) context.warn("PowerPointの折れ位置を接続先に追従する自動の直交経路へ変換しました", { code: "appearance-adjusted", action: "adjustment" });
+  const ends = shape === "line" ? readPptxLineEndpoints(first(chain, shape => child(child(shape, "spPr"), "xfrm"))!, child(props, "custGeom")) : undefined;
+  const bent = elbow && /^bentConnector[2-5]$/.test(preset), bends = bent ? readOfficeBentConnector(child(props, "prstGeom"), ends!.start, ends!.end, position.rotation) : undefined;
+  if (bent) { if (!bends) context.warn("PowerPointの折れ位置を接続先に追従する自動の直交経路へ変換しました", { code: "appearance-adjusted", action: "adjustment" }); }
   else if (elbow && (position.rotation % 90 !== 0 || child(child(props, "prstGeom"), "avLst")?.children.length)) context.warn("折れ線の手動の折れ位置・斜め方向の回転を自動の直交経路へ変更しました", { code: "appearance-adjusted", action: "adjustment" });
   else if (adjustments.some(node => shape !== "roundRect" || node.attributes.name !== "adj")) context.warn("図形の矢印などの未対応の調整値を標準値へ変更しました", { code: "appearance-adjusted", action: "adjustment" });
   const line = first(chain, shape => child(child(shape, "spPr"), "ln"));
@@ -145,6 +147,6 @@ export async function readElement(chain: Node[], options: ElementContext, id: st
   return createSlideElement({ type: "shape", id, name, ...position, locked, shape, fill: fillValue, stroke,
     ...(cornerRadiusRatio === undefined ? {} : { cornerRadiusRatio }),
     strokeWidth: Number(line?.attributes.w ?? 9525) / 9525, text, fontSize: style.fontSize, textColor: style.textColor,
-    ...(shape === "line" ? { line: readPptxLineEndpoints(first(chain, shape => child(child(shape, "spPr"), "xfrm"))!, child(props, "custGeom")), ...(elbow ? { routing: "elbow" as const } : {}),
+    ...(ends ? { line: ends, ...(elbow ? { routing: "elbow" as const } : {}), ...(bends ? { bends } : {}),
       startArrow: readPptxArrowhead(child(line, "headEnd"), context), endArrow: readPptxArrowhead(child(line, "tailEnd"), context) } : {}) });
 }

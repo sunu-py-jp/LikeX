@@ -1,7 +1,9 @@
 import type { OfficeShapePreset } from "./core-office-shapes";
-import type { ConnectorEndpoint, ConnectorArrowhead, ConnectorRouting } from "./core-connectors";
-export type { ConnectorPoint, ConnectorPort, ConnectorBinding, ConnectorEndpoint, ConnectorArrowhead, ConnectorRouting, ConnectorRoute } from "./core-connectors";
+import type { ConnectorEndpoint, ConnectorArrowhead, ConnectorRouting, ConnectorBends } from "./core-connectors";
+export type { ConnectorPoint, ConnectorPort, ConnectorBinding, ConnectorEndpoint, ConnectorArrowhead, ConnectorRouting, ConnectorRoute, ConnectorBend, ConnectorBends } from "./core-connectors";
 export type SlideLineRouting = ConnectorRouting;
+/** Fixed corners of an elbow line, stored relative to its two ends. */
+export type SlideLineBends = ConnectorBends;
 export type SlideLineGeometry = { start: ConnectorEndpoint; end: ConnectorEndpoint };
 /** All persistent values are JSON: pixels at 96 dpi, degrees clockwise, and sRGB hex colors. */
 export type SlideElementBase = {
@@ -43,8 +45,10 @@ export type SlideShapeElement = SlideElementBase & {
   cornerRadiusRatio?: number;
   /** Only shape:line. Absolute document coordinates; bound points follow their target. */
   line?: SlideLineGeometry;
-  /** Automatic orthogonal routing; omitted means a straight segment. */
+  /** Orthogonal routing around the bound shapes; omitted means a straight segment. */
   routing?: SlideLineRouting;
+  /** Only routing:elbow. Keeps these corners instead of choosing a route; omitted means automatic corners. */
+  bends?: SlideLineBends;
   /** Line endpoint decoration. Missing fields preserve legacy plain lines. */
   startArrow?: ConnectorArrowhead;
   endArrow?: ConnectorArrowhead;
@@ -137,7 +141,7 @@ export type SlideElementInput =
 /** Fields are validated against the target element's type when the command is applied. */
 export type SlideElementPatch =
   | Partial<Omit<SlideTextElement, "id" | "type">>
-  | Partial<Omit<SlideShapeElement, "id" | "type">>
+  | (Partial<Omit<SlideShapeElement, "id" | "type" | "bends">> & { bends?: SlideLineBends | null })
   | Partial<Omit<SlideImageElement, "id" | "type">>;
 export type SlideCommand =
   | ({ type: "deck.applyMaster" } & SlideMasterApplication)
@@ -155,8 +159,9 @@ export type SlideCommand =
   | { type: "slide.replaceContent"; slideId: string; elements: SlideElementInput[]; name?: string; background?: string; notes?: string; animations?: SlideAnimationStep[] }
   | { type: "animation.set"; slideId: string; animations: SlideAnimationStep[] }
   | { type: "animation.remove"; slideId: string; animationId: string }
-  | { type: "line.add"; slideId: string; start: ConnectorEndpoint; end: ConnectorEndpoint; id?: string; name?: string; stroke?: string; strokeWidth?: number; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead; routing?: SlideLineRouting }
-  | { type: "line.update"; slideId: string; elementId: string; start?: ConnectorEndpoint; end?: ConnectorEndpoint; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead; routing?: SlideLineRouting }
+  | { type: "line.add"; slideId: string; start: ConnectorEndpoint; end: ConnectorEndpoint; id?: string; name?: string; stroke?: string; strokeWidth?: number; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead; routing?: SlideLineRouting; bends?: SlideLineBends }
+  /** bends: null returns to automatic corners; leaving the elbow routing drops them. */
+  | { type: "line.update"; slideId: string; elementId: string; start?: ConnectorEndpoint; end?: ConnectorEndpoint; startArrow?: ConnectorArrowhead; endArrow?: ConnectorArrowhead; routing?: SlideLineRouting; bends?: SlideLineBends | null }
   | { type: "element.add"; slideId: string; element: SlideElementInput }
   | { type: "element.update"; slideId: string; elementId: string; patch: SlideElementPatch }
   | { type: "element.delete"; slideId: string; elementIds: string[] }

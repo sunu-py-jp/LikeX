@@ -1,5 +1,5 @@
 import { normalizeDrawingTextStyle, drawingTextStylesEqual } from "./drawing-text";
-import { isConnectorArrowhead } from "./core-connectors";
+import { isConnectorArrowhead, normalizeConnectorBends } from "./core-connectors";
 import { cellAddress, parseCellAddress } from "./address";
 import { validateObjectId } from "./image-resources";
 import { isSpreadsheetShapeKind } from "./shapes";
@@ -28,6 +28,9 @@ function color(value: string): string {
     !/^(?:#[\da-f]{3}|#[\da-f]{4}|#[\da-f]{6}|#[\da-f]{8}|[a-z]+|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([\d.%+\-,/\s]+\))$/i.test(value))
     return fail("描画オブジェクトの色が正しくありません");
   return value;
+}
+function lineBends(value: unknown) {
+  try { return normalizeConnectorBends(value); } catch { return fail("線の折れ位置が正しくありません（axisと、0〜1のratio・任意のoffsetを持つ3件までのpositionsで指定してください）"); }
 }
 function drawingText(input: Pick<SpreadsheetTextDrawing, "text" | "fontSize" | "color" | "bold"> & SpreadsheetDrawingTextStyle, label: string) {
   if (input.bold !== undefined && typeof input.bold !== "boolean") return fail(`${label}の書式が正しくありません`);
@@ -66,6 +69,7 @@ export function normalizeDrawing(input: SpreadsheetDrawing, sheet: Pick<Spreadsh
     if (input.line && (rotation || input.flipX || input.flipY)) return fail("始点・終点を持つ線の向きは端点で指定してください");
     if (input.routing !== undefined && (!isSpreadsheetLine(input) || !input.line || !["straight", "elbow"].includes(input.routing)))
       return fail("線の経路は2つの端点を持つ線へstraightまたはelbowを指定してください");
+    if (input.bends !== undefined && input.routing !== "elbow") return fail("折れ位置はroutingがelbowの線だけに指定できます");
     for (const key of ["startArrow", "endArrow"] as const)
       if (input[key] !== undefined && (!isSpreadsheetLine(input) || !isConnectorArrowhead(input[key]))) return fail("線の矢印の種類が正しくありません");
     return Object.freeze({ ...common, ...normalizeDrawingTextStyle(input), type: "shape", shape: input.shape, fill: color(input.fill), stroke: color(input.stroke),
@@ -73,6 +77,7 @@ export function normalizeDrawing(input: SpreadsheetDrawing, sheet: Pick<Spreadsh
       ...(input.cornerRadiusRatio !== undefined ? { cornerRadiusRatio: number(input.cornerRadiusRatio, 0, 0.5, "cornerRadiusRatio") } : {}),
       ...(input.startArrow !== undefined ? { startArrow: input.startArrow } : {}), ...(input.endArrow !== undefined ? { endArrow: input.endArrow } : {}),
       ...(input.routing === "elbow" ? { routing: "elbow" as const } : {}),
+      ...(input.bends !== undefined ? { bends: lineBends(input.bends) } : {}),
       ...(input.line !== undefined ? { line: normalizeStoredLine(input.line, sheet) } : {}),
       ...(input.text !== undefined ? { text: content.text } : {}),
       ...(input.fontSize !== undefined ? { fontSize: content.fontSize } : {}),
@@ -135,7 +140,8 @@ export function drawingsEqual(left: SpreadsheetDrawing, right: SpreadsheetDrawin
   if (left.type !== "image" && right.type !== "image" && !drawingTextStylesEqual(left, right)) return false;
   if (left.type === "shape" && right.type === "shape") return left.shape === right.shape && left.fill === right.fill && left.stroke === right.stroke &&
     left.startArrow === right.startArrow && left.endArrow === right.endArrow && JSON.stringify(left.line) === JSON.stringify(right.line) &&
-    left.cornerRadiusRatio === right.cornerRadiusRatio && left.routing === right.routing && left.strokeWidth === right.strokeWidth && (left.text ?? "") === (right.text ?? "") && (left.fontSize ?? 16) === (right.fontSize ?? 16) &&
+    left.cornerRadiusRatio === right.cornerRadiusRatio && left.routing === right.routing &&
+    JSON.stringify(left.bends) === JSON.stringify(right.bends) && left.strokeWidth === right.strokeWidth && (left.text ?? "") === (right.text ?? "") && (left.fontSize ?? 16) === (right.fontSize ?? 16) &&
     (left.color ?? "#1f2937") === (right.color ?? "#1f2937") && !!left.bold === !!right.bold;
   return left.type === "text" && right.type === "text" && left.text === right.text && left.fontSize === right.fontSize &&
     left.color === right.color && left.background === right.background && !!left.bold === !!right.bold;

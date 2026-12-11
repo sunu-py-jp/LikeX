@@ -21,7 +21,10 @@ export function updateDrawing(workbook: SpreadsheetWorkbook, sheetId: string, dr
     return fail("描画オブジェクトの ID と種類は変更できません");
   if (isSpreadsheetLine(current) && current.line && !patch.line && ["anchor", "width", "height", "rotation", "flipX", "flipY"].some(key => Object.hasOwn(patch, key)))
     return fail("線の位置・向きはupdateLineEndpointsで指定してください");
-  const next = normalizeDrawing({ ...current, ...patch } as SpreadsheetDrawing, sheet, workbook.resources);
+  const merged = { ...current, ...patch } as SpreadsheetDrawing & Pick<SpreadsheetDrawingPatch, "bends">;
+  // Fixed corners belong to an elbow: they leave with it, and null returns to the automatic route.
+  if (merged.bends === null || !patch.bends && merged.type === "shape" && merged.routing !== "elbow") delete merged.bends;
+  const next = normalizeDrawing(merged as SpreadsheetDrawing, sheet, workbook.resources);
   validateLineBindings(sheet.drawings!.map(drawing => drawing.id === drawingId ? next : drawing));
   if (drawingsEqual(current, next)) return workbook;
   const sheets = workbook.sheets.map(item => item.id === sheetId

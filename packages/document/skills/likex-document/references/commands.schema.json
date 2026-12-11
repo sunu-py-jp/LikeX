@@ -99,6 +99,10 @@
         "shapes": {
           "$ref": "#/$defs/DocumentCommand_1_shapes"
         },
+        "position": {
+          "$ref": "#/$defs/DocumentCommand_1_position",
+          "description": "Takes the canvas out of the text, over which it then lies without its white sheet."
+        },
         "connectors": {
           "$ref": "#/$defs/DocumentCommand_1_connectors"
         }
@@ -195,6 +199,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "rtTriangle",
@@ -228,6 +235,77 @@
     "DocumentCanvasShape_flipH": {
       "type": "boolean"
     },
+    "DocumentCommand_1_position": {
+      "anyOf": [
+        {
+          "const": null
+        },
+        {
+          "$ref": "#/$defs/DocumentBlockPosition"
+        }
+      ]
+    },
+    "DocumentBlockPosition": {
+      "type": "object",
+      "properties": {
+        "horizontal": {
+          "$ref": "#/$defs/DocumentBlockPosition_horizontal"
+        },
+        "vertical": {
+          "$ref": "#/$defs/DocumentBlockPosition_vertical"
+        }
+      },
+      "required": [
+        "horizontal",
+        "vertical"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentBlockPosition_horizontal": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DocumentBlockPosition_horizontal_from"
+        },
+        "offset": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentBlockPosition_horizontal_from": {
+      "enum": [
+        "page",
+        "margin"
+      ]
+    },
+    "DocumentBlockPosition_vertical": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DocumentBlockPosition_vertical_from"
+        },
+        "offset": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentBlockPosition_vertical_from": {
+      "enum": [
+        "paragraph",
+        "page",
+        "margin"
+      ]
+    },
     "DocumentCommand_1_connectors": {
       "type": "array",
       "items": {
@@ -248,6 +326,10 @@
         },
         "routing": {
           "$ref": "#/$defs/DocumentCanvasConnector_routing"
+        },
+        "bends": {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends",
+          "description": "Only routing \"elbow\". Keeps these corners, relative to the two ends, instead of choosing a route; omitted means automatic corners."
         },
         "stroke": {
           "type": "string"
@@ -322,6 +404,59 @@
         "elbow"
       ]
     },
+    "DocumentCanvasConnector_bends": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends_axis",
+          "description": "Direction in which the line leaves its start."
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DocumentCanvasConnector_bends_positions_item"
+          },
+          "maxItems": 3,
+          "description": "Middle segments in drawing order; they cross the first axis and the other one in turn. Empty for a single corner."
+        }
+      },
+      "required": [
+        "axis",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "DocumentCanvasConnector_bends_axis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "DocumentCanvasConnector_bends_positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DocumentCanvasConnector_bends_positions_item"
+      }
+    },
+    "DocumentCanvasConnector_bends_positions_item": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the way from the start (0) to the end (1), so the segment follows when an end moves."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Distance added in document units. A segment outside both ends combines it with ratio 0 or 1."
+        }
+      },
+      "required": [
+        "ratio"
+      ],
+      "additionalProperties": false
+    },
     "DocumentCanvasConnector_startArrow": {
       "enum": [
         "none",
@@ -346,6 +481,9 @@
         },
         "height": {
           "type": "number"
+        },
+        "position": {
+          "$ref": "#/$defs/DocumentCommand_1_position"
         }
       },
       "required": [
@@ -515,6 +653,9 @@
         "flowChartPredefinedProcess",
         "flowChartPreparation",
         "flowChartDelay",
+        "can",
+        "flowChartMagneticDisk",
+        "flowChartMagneticDrum",
         "rightArrow",
         "leftArrow",
         "rtTriangle",
@@ -597,6 +738,10 @@
         "stroke": {
           "type": "string"
         },
+        "bends": {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends",
+          "description": "Only routing \"elbow\". Keeps these corners, relative to the two ends, instead of choosing a route; omitted means automatic corners."
+        },
         "routing": {
           "$ref": "#/$defs/DocumentCanvasConnector_routing"
         },
@@ -666,9 +811,22 @@
         },
         "endArrow": {
           "$ref": "#/$defs/DocumentCanvasConnector_startArrow"
+        },
+        "bends": {
+          "$ref": "#/$defs/DocumentCommand_7_patch_bends"
         }
       },
       "additionalProperties": false
+    },
+    "DocumentCommand_7_patch_bends": {
+      "anyOf": [
+        {
+          "const": null
+        },
+        {
+          "$ref": "#/$defs/DocumentCanvasConnector_bends"
+        }
+      ]
     },
     "DocumentCommand_8": {
       "type": "object",
@@ -949,7 +1107,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         }
       },
       "required": [
@@ -958,77 +1116,6 @@
         "src"
       ],
       "additionalProperties": false
-    },
-    "DocumentCommand_15_position": {
-      "anyOf": [
-        {
-          "const": null
-        },
-        {
-          "$ref": "#/$defs/DocumentBlockPosition"
-        }
-      ]
-    },
-    "DocumentBlockPosition": {
-      "type": "object",
-      "properties": {
-        "horizontal": {
-          "$ref": "#/$defs/DocumentBlockPosition_horizontal"
-        },
-        "vertical": {
-          "$ref": "#/$defs/DocumentBlockPosition_vertical"
-        }
-      },
-      "required": [
-        "horizontal",
-        "vertical"
-      ],
-      "additionalProperties": false
-    },
-    "DocumentBlockPosition_horizontal": {
-      "type": "object",
-      "properties": {
-        "from": {
-          "$ref": "#/$defs/DocumentBlockPosition_horizontal_from"
-        },
-        "offset": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "from",
-        "offset"
-      ],
-      "additionalProperties": false
-    },
-    "DocumentBlockPosition_horizontal_from": {
-      "enum": [
-        "page",
-        "margin"
-      ]
-    },
-    "DocumentBlockPosition_vertical": {
-      "type": "object",
-      "properties": {
-        "from": {
-          "$ref": "#/$defs/DocumentBlockPosition_vertical_from"
-        },
-        "offset": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "from",
-        "offset"
-      ],
-      "additionalProperties": false
-    },
-    "DocumentBlockPosition_vertical_from": {
-      "enum": [
-        "paragraph",
-        "page",
-        "margin"
-      ]
     },
     "DocumentCommand_16": {
       "type": "object",
@@ -1052,7 +1139,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         }
       },
       "required": [
@@ -1101,7 +1188,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         },
         "flipH": {
           "$ref": "#/$defs/DocumentCanvasShape_flipH"
@@ -1157,7 +1244,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         },
         "flipH": {
           "$ref": "#/$defs/DocumentCanvasShape_flipH"
@@ -1969,7 +2056,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         }
       },
       "required": [
@@ -2036,7 +2123,7 @@
           "type": "number"
         },
         "position": {
-          "$ref": "#/$defs/DocumentCommand_15_position"
+          "$ref": "#/$defs/DocumentCommand_1_position"
         }
       },
       "required": [
@@ -2077,6 +2164,10 @@
         },
         "connectors": {
           "$ref": "#/$defs/DocumentCommand_1_connectors"
+        },
+        "position": {
+          "$ref": "#/$defs/DocumentCommand_1_position",
+          "description": "Takes the canvas out of the text, over which it then lies without its white sheet."
         }
       },
       "additionalProperties": false

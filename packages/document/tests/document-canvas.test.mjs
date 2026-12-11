@@ -81,7 +81,8 @@ test('independent Word group fixture retains native preset connector references'
   assert.equal(item.shapes.length, 2); assert.equal(item.connectors.length, 1); assert.equal(item.shapes[0].text, 'Review');
   assert.equal(item.connectors[0].start.binding.port, 'right'); assert.equal(item.connectors[0].end.binding.port, 'left');
   assert.equal(item.connectors[0].routing, 'elbow'); assert.equal(item.connectors[0].start.x, 150); assert.equal(item.connectors[0].end.y, 240);
-  assert.ok(imported.warnings.some(message => message.includes('自動直交ルート')));
+  assert.deepEqual(item.connectors[0].bends, { axis: 'horizontal', positions: [{ ratio: .5 }] });
+  assert.ok(!imported.warnings.some(message => message.includes('自動直交ルート')));
 });
 
 test('disabled text cannot be redistributed between two shapes, including a raw transaction', () => {

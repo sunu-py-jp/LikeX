@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCanvases, getDocumentCanvasConnectorRoute } from "../model/index";
-import { OFFICE_SHAPE_PRESETS, getOfficeShapeGeometry, type OfficeShapePreset } from "../model/core-office-shapes";
+import { OFFICE_SHAPE_PRESETS, getOfficeShapeGeometry, getOfficeShapePathFill, type OfficeShapePreset } from "../model/core-office-shapes";
 import { CONNECTOR_PORTS, CONNECTOR_ARROWHEADS, type ConnectorPort } from "../model/core-connectors";
 import { canvasArrowPath, canvasLinePath, canvasShapeTransform } from "../model/canvas-dom";
-import type { DocumentCanvasShape, DocumentCanvasConnector, DocumentCanvasAttributes, DocumentModel } from "../model/types";
+import type { DocumentCanvasShape, DocumentCanvasCommand, DocumentCanvasAttributes, DocumentModel } from "../model/types";
 import type { DocumentEditor } from "../state/use-document-editor";
 import { DocumentDialog } from "./document-dialog";
 function canvasPoint(svg: SVGSVGElement, x: number, y: number) {
@@ -35,7 +35,7 @@ function CanvasEditor({ editor, canvasId, canvas, onClose }: { editor: DocumentE
   const startId = shapes.some(item => item.id === from) ? from : shapes[0]?.id ?? "", endId = shapes.some(item => item.id === to) ? to : shapes[1]?.id ?? shapes[0]?.id ?? "";
   const label = (shape: DocumentCanvasShape) => shape.text?.slice(0, 24) || OFFICE_SHAPE_PRESETS.find(item => item.preset === shape.preset)?.label || shape.id;
   const updateShape = (patch: Partial<Omit<DocumentCanvasShape, "id">>) => shape && editor.execute({ type: "canvas.shape.update", canvasId, id: shape.id, patch }, { historyGroup: "text" in patch ? `canvas-text-${shape.id}` : undefined });
-  const updateLine = (patch: Partial<Omit<DocumentCanvasConnector, "id">>) => line && editor.execute({ type: "canvas.connector.update", canvasId, id: line.id, patch });
+  const updateLine = (patch: Extract<DocumentCanvasCommand, { type: "canvas.connector.update" }>["patch"]) => line && editor.execute({ type: "canvas.connector.update", canvasId, id: line.id, patch });
   const endpoint = (targetId: string, port: ConnectorPort) => ({ x: 0, y: 0, binding: { targetId, port } });
   return <DocumentDialog title="描画キャンバス" submitLabel="閉じる" hideCancel onClose={onClose} onSubmit={onClose}>
     <div className="lxd-canvas-workspace">
@@ -60,7 +60,7 @@ function CanvasEditor({ editor, canvasId, canvas, onClose }: { editor: DocumentE
           setSelection(item.id); event.currentTarget.focus(); if (!formatting || event.button !== 0) return; const svg = event.currentTarget.ownerSVGElement!; svg.setPointerCapture(event.pointerId);
           drag.current = { id: item.id, pointer: event.pointerId, start: canvasPoint(svg, event.clientX, event.clientY), x: item.x, y: item.y, document: editor.session.getSnapshot().document }; event.preventDefault();
         }}>
-          {geometry.paths.map((path, i) => <path key={i} d={path.d} fill={path.fill === false ? "none" : item.fill ?? "none"} stroke={path.stroke === false ? "none" : item.stroke ?? "none"} strokeWidth={item.strokeWidth} />)}
+          {geometry.paths.map((path, i) => <path key={i} d={path.d} fill={getOfficeShapePathFill(path, item.fill ?? "none")} stroke={path.stroke === false ? "none" : item.stroke ?? "none"} strokeWidth={item.strokeWidth} />)}
           <text x={rect.left + rect.width / 2} y={rect.top + rect.height / 2} textAnchor="middle" dominantBaseline="middle" fill={item.color} fontSize={(item.fontSize ?? 14) * 4 / 3}>{(item.text ?? "").split("\n").map((text, i, lines) => <tspan key={i} x={rect.left + rect.width / 2} dy={i ? "1.2em" : `${-(lines.length - 1) * .6}em`}>{text}</tspan>)}</text>
           {selection === item.id && <rect x={-3} y={-3} width={item.width! + 6} height={item.height! + 6} fill="none" stroke="#2563eb" strokeDasharray="5 3" />}
         </g>; })}
@@ -70,7 +70,7 @@ function CanvasEditor({ editor, canvasId, canvas, onClose }: { editor: DocumentE
         {(["fill", "stroke", "color"] as const).map(key => <label key={key}>{{ fill: "塗り", stroke: "線色", color: "文字色" }[key]}<input aria-label={`キャンバス図形 ${key}`} type="color" value={shape[key] ?? "#ffffff"} disabled={!formatting} onChange={event => void updateShape({ [key]: event.target.value })} /></label>)}
         <label><input type="checkbox" checked={shape.flipH} disabled={!formatting} onChange={event => void updateShape({ flipH: event.target.checked })} />左右反転</label><label><input type="checkbox" checked={shape.flipV} disabled={!formatting} onChange={event => void updateShape({ flipV: event.target.checked })} />上下反転</label>
       </div>}
-      {line && <div className="lxd-canvas-properties"><strong>接続線の書式</strong><label>経路<select aria-label="接続線の経路" value={line.routing} disabled={!formatting} onChange={event => void updateLine({ routing: event.target.value as "straight" | "elbow" })}><option value="elbow">自動直交</option><option value="straight">直線</option></select></label><label>線色<input type="color" aria-label="接続線の色" value={line.stroke} disabled={!formatting} onChange={event => void updateLine({ stroke: event.target.value })} /></label><label>線幅<input type="number" aria-label="接続線の太さ" value={line.strokeWidth} disabled={!formatting} onChange={event => void updateLine({ strokeWidth: Number(event.target.value) })} /></label>
+      {line && <div className="lxd-canvas-properties"><strong>接続線の書式</strong><label>経路<select aria-label="接続線の経路" value={line.bends ? "fixed" : line.routing} disabled={!formatting} onChange={event => { const routing = event.target.value; if (routing === "straight" || routing === "elbow") void updateLine({ routing, ...(line.bends ? { bends: null } : {}) }); }}><option value="elbow">自動直交</option><option value="straight">直線</option>{line.bends && <option value="fixed">直交（折れ位置を保持）</option>}</select></label><label>線色<input type="color" aria-label="接続線の色" value={line.stroke} disabled={!formatting} onChange={event => void updateLine({ stroke: event.target.value })} /></label><label>線幅<input type="number" aria-label="接続線の太さ" value={line.strokeWidth} disabled={!formatting} onChange={event => void updateLine({ strokeWidth: Number(event.target.value) })} /></label>
         {(["start", "end"] as const).map(end => <div key={end}><label>{end === "start" ? "始点" : "終点"}<select aria-label={`接続線 ${end} 図形`} value={line[end].binding?.targetId ?? ""} disabled={!formatting} onChange={event => void updateLine({ [end]: event.target.value ? endpoint(event.target.value, line[end].binding?.port ?? (end === "start" ? "right" : "left")) : { x: line[end].x, y: line[end].y } })}><option value="">接続なし</option>{shapes.map(item => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label><select aria-label={`接続線 ${end} 位置`} value={line[end].binding?.port ?? "right"} disabled={!formatting || !line[end].binding} onChange={event => void updateLine({ [end]: endpoint(line[end].binding!.targetId, event.target.value as ConnectorPort) })}>{CONNECTOR_PORTS.map(port => <option key={port} value={port}>{ports[port]}</option>)}</select><select aria-label={`接続線 ${end} 矢印`} value={end === "start" ? line.startArrow : line.endArrow} disabled={!formatting} onChange={event => void updateLine({ [end === "start" ? "startArrow" : "endArrow"]: event.target.value })}>{CONNECTOR_ARROWHEADS.map(head => <option key={head} value={head}>{heads[head]}</option>)}</select></div>)}
       </div>}
     </div>

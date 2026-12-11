@@ -12,7 +12,7 @@ export type SlideShapeGeometry =
   | { kind: "polyline"; points: readonly (readonly [number, number])[] }
   | { kind: "line"; x1: number; y1: number; x2: number; y2: number }
   | { kind: "rect"; x: number; y: number; width: number; height: number; radius: number };
-export function getSlideShapeGeometry(element: Pick<SlideShapeElement, "shape" | "width" | "height" | "strokeWidth"> & Partial<Pick<SlideShapeElement, "cornerRadiusRatio" | "line" | "x" | "y" | "routing" | "rotation">>, elements: readonly SlideElement[] = []): SlideShapeGeometry {
+export function getSlideShapeGeometry(element: Pick<SlideShapeElement, "shape" | "width" | "height" | "strokeWidth"> & Partial<Pick<SlideShapeElement, "cornerRadiusRatio" | "line" | "x" | "y" | "routing" | "bends" | "rotation">>, elements: readonly SlideElement[] = []): SlideShapeGeometry {
   const { width, height, strokeWidth } = element, pad = strokeWidth / 2;
   switch (element.shape) {
     case "ellipse": return { kind: "ellipse", cx: width / 2, cy: height / 2, rx: Math.max(0, width / 2 - pad), ry: Math.max(0, height / 2 - pad) };

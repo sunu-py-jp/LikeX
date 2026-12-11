@@ -153,6 +153,8 @@ async function exportWithConverter(convertToPng: SpreadsheetImageRasterizer) {
 
 端点形式の線は標準DrawingMLの `xdr:cxnSp` と `stCxn` / `endCxn` で出力し、水平・垂直・逆向きの端点と両端の矢印を保持します。接続先には元の輪郭と8接続点を持つ標準 `custGeom` を使います。LikeXに再取り込みすると元の図形種別・文字・回転・反転を復元します。
 
+折れ位置を固定した線（`bends`）は、調整値つきの標準 `bentConnector2`〜`bentConnector5` で出力します。自動の折れ線は、出力時点の経路を持つカスタム形状になります。
+
 Excelの接続線は文字を直接持てないため、線の文字は独立した編集可能なテキストボックスとして出力します。Excelでは線を動かしても文字が追従せず、再取り込みでも独立したテキストボックスになります。SPONでは文字と線の関係を保持します。この変換はGUIに表示し、公開出力APIでは `onWarning` で取得できます。
 
 ```ts

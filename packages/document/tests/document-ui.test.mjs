@@ -283,6 +283,20 @@ test('canvas GUI adds and connects shapes, follows drag movement and deletes sel
   await change(() => drawing().props.onKeyDown({ key: 'Backspace', preventDefault() {}, stopPropagation() {} })); assert.equal(canvas().connectors.length, 0);
 });
 
+test('the route setting of a connector names fixed corners and replaces them', async t => {
+  const bends = { axis: 'horizontal', positions: [{ ratio: .25 }] };
+  const { renderer, ref } = await mount(t, { onSave() {}, initialDocument: createDocument({ content: { type: 'doc', content: [{ type: 'drawing_canvas', attrs: { connectors: [{ id: 'line', start: { x: 20, y: 20 }, end: { x: 220, y: 120 }, bends }] } }] } }) });
+  const stored = () => getCanvases(ref.current.getDocument())[0].node.attrs.connectors[0];
+  await change(() => ref.current.select({ from: 0, to: 1 })); await change(() => button(renderer, '描画キャンバスを編集').props.onClick());
+  await change(() => button(renderer, '接続線 line').props.onClick());
+  const select = () => button(renderer, '接続線の経路'), options = () => select().findAllByType('option').map(option => option.props.value);
+  assert.equal(select().props.value, 'fixed'); assert.deepEqual(options(), ['elbow', 'straight', 'fixed']); assert.deepEqual(stored().bends, bends);
+  await change(() => select().props.onChange({ target: { value: 'elbow' } }));
+  assert.deepEqual([stored().routing, stored().bends, select().props.value], ['elbow', undefined, 'elbow']); assert.deepEqual(options(), ['elbow', 'straight']);
+  await change(() => ref.current.undo()); assert.deepEqual(stored().bends, bends);
+  await change(() => select().props.onChange({ target: { value: 'straight' } })); assert.deepEqual([stored().routing, stored().bends], ['straight', undefined]);
+});
+
 test('canvas component permissions and feature flags cover GUI and ref changes', async t => {
   const original = createDocument({ content: { type: 'doc', content: [{ type: 'drawing_canvas', attrs: { shapes: [{ id: 'one', preset: 'rect', x: 0, y: 0 }] } }] } });
   for (const props of [{ readOnly: true }, { onEditRequest: () => false }, { features: { formatting: false, text: false } }]) {

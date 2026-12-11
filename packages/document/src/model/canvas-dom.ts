@@ -1,6 +1,7 @@
 import type { DOMOutputSpec } from "prosemirror-model";
-import { getOfficeShapeGeometry } from "./core-office-shapes";
+import { getOfficeShapeGeometry, getOfficeShapePathFill } from "./core-office-shapes";
 import { getDocumentCanvasConnectorRoute } from "./canvas";
+import { blockPositionDom } from "./position";
 import type { DocumentCanvasAttributes, DocumentCanvasConnector, DocumentCanvasShape } from "./types";
 export function canvasLinePath(points: readonly { x: number; y: number }[]): string { return points.map((point, i) => `${i ? "L" : "M"}${point.x} ${point.y}`).join(" "); }
 export function canvasArrowPath(kind: DocumentCanvasConnector["endArrow"]): string {
@@ -26,12 +27,16 @@ export function canvasDom(attrs: Record<string, unknown>): DOMOutputSpec {
       markers.push([svg("marker"), { id, viewBox: "0 0 8 8", refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" }, [svg("path"), { d: canvasArrowPath(kind), fill: kind === "openArrow" ? "none" : line.stroke, stroke: line.stroke, "stroke-width": 1.2 }]]);
     }
     lines.push([svg("path"), { d: canvasLinePath(route.points), fill: "none", stroke: line.stroke, "stroke-width": line.strokeWidth, ...ends }]);
+    // Only what is drawn on a placed canvas takes the pointer, so a thin line gets a wider target.
+    if (canvas.position) lines.push([svg("path"), { d: canvasLinePath(route.points), fill: "none", stroke: "transparent", "stroke-width": 12, "pointer-events": "stroke" }]);
   }
   const content: DOMOutputSpec[] = shapes.map(shape => {
     const geometry = getOfficeShapeGeometry(shape.preset, shape.width!, shape.height!), rect = geometry.textRect, text = (shape.text ?? "").split("\n"), size = (shape.fontSize ?? 14) * 4 / 3;
-    return [svg("g"), { transform: canvasShapeTransform(shape) }, ...geometry.paths.map(path => [svg("path"), { d: path.d, fill: path.fill === false ? "none" : shape.fill ?? "none", stroke: path.stroke === false ? "none" : shape.stroke ?? "none", "stroke-width": shape.strokeWidth }] as DOMOutputSpec),
+    return [svg("g"), { transform: canvasShapeTransform(shape) }, ...geometry.paths.map(path => [svg("path"), { d: path.d, fill: getOfficeShapePathFill(path, shape.fill ?? "none"), stroke: path.stroke === false ? "none" : shape.stroke ?? "none", "stroke-width": shape.strokeWidth }] as DOMOutputSpec),
       [svg("text"), { "text-anchor": "middle", fill: shape.color, "font-size": size, "font-family": "sans-serif" }, ...text.map((line, index) => [svg("tspan"), { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 + (index - (text.length - 1) / 2) * size * 1.2, "dominant-baseline": "middle" }, line] as DOMOutputSpec)]];
   });
-  return ["div", { class: "lxd-drawing-canvas", "data-document-canvas": "true", "data-document-id": attrs.id, "data-canvas-attrs": JSON.stringify(attrs), contenteditable: "false", role: "img", "aria-label": `描画キャンバス（図形${shapes.length}個、接続線${connectors.length}本）`, style: `width:${canvas.width}px;max-width:100%` },
-    [svg("svg"), { viewBox: `0 0 ${canvas.width} ${canvas.height}`, width: canvas.width, height: canvas.height, style: "display:block;width:100%;height:auto;background:#fff;border:1px solid #d0d8e1" }, [svg("defs"), ...markers], ...lines, ...content]];
+  // In the text the canvas is a sheet of its own. Placed on the page it lies over the text like the drawings it holds.
+  const { style: place, ...placed } = blockPositionDom(canvas.position), sheet = place ? "" : ";background:#fff;border:1px solid #d0d8e1";
+  return ["div", { class: "lxd-drawing-canvas", "data-document-canvas": "true", "data-document-id": attrs.id, "data-canvas-attrs": JSON.stringify(attrs), contenteditable: "false", role: "img", "aria-label": `描画キャンバス（図形${shapes.length}個、接続線${connectors.length}本）`, ...placed, style: `width:${canvas.width}px;${place ?? "max-width:100%"}` },
+    [svg("svg"), { viewBox: `0 0 ${canvas.width} ${canvas.height}`, width: canvas.width, height: canvas.height, style: `display:block;width:100%;height:auto${sheet}` }, [svg("defs"), ...markers], ...lines, ...content]];
 }

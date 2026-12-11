@@ -60,7 +60,7 @@
 
 ## 図形
 
-`shape.insert` は現在位置の `at` とOfficeプリセット名を指定する。カギ矢印 `bentArrow`、上向きカギ矢印 `bentUpArrow`、Uターン矢印 `uturnArrow`、基本図形・方向矢印・フローチャートを含む39種類。全列挙はcommands JSON Schemaの `preset`、ラベルは `@likex/core/office-shapes` の `OFFICE_SHAPE_PRESETS` を使う。図形は本文中のブロックで、自由なページ座標配置ではない。
+`shape.insert` は現在位置の `at` とOfficeプリセット名を指定する。カギ矢印 `bentArrow`、上向きカギ矢印 `bentUpArrow`、Uターン矢印 `uturnArrow`、円柱 `can`、基本図形・方向矢印・フローチャートを含む42種類。全列挙はcommands JSON Schemaの `preset`、ラベルは `@likex/core/office-shapes` の `OFFICE_SHAPE_PRESETS` を使う。図形は本文中のブロックで、自由なページ座標配置ではない。
 
 ```json
 [
@@ -91,11 +91,11 @@ DOCXではWord 2010の編集可能なDrawingMLプリセットへ変換する。�
 }]
 ```
 
-内部要素IDは同じキャンバス内で一意。キャンバスのブロックIDは適用後のinspect、`getCanvases` / `getCanvas` で取得する。`canvas.shape.insert` は `canvasId` と `shape`、`canvas.connector.insert` は `canvasId` と `connector`。両者とも内部IDの省略時は生成する。変更は `canvas.shape.update` / `canvas.connector.update` に `canvasId`、内部 `id` と `patch` を指定する。削除は同名の `.delete`、キャンバス全体は `block.delete`。キャンバス寸法は `canvas.update` の `id` / `width` / `height`。
+内部要素IDは同じキャンバス内で一意。キャンバスのブロックIDは適用後のinspect、`getCanvases` / `getCanvas` で取得する。`canvas.shape.insert` は `canvasId` と `shape`、`canvas.connector.insert` は `canvasId` と `connector`。両者とも内部IDの省略時は生成する。変更は `canvas.shape.update` / `canvas.connector.update` に `canvasId`、内部 `id` と `patch` を指定する。削除は同名の `.delete`、キャンバス全体は `block.delete`。キャンバス寸法は `canvas.update` の `id` / `width` / `height`。`canvas.update` の `position` はキャンバスをページ上の位置に置き（値は[図形と同じ](schema-guide.md)）、`null` で本文中へ戻す。
 
-端点の `binding` は同じキャンバス内の図形だけを参照する。`port` は上下左右と四隅の `top` / `topRight` / `right` / `bottomRight` / `bottom` / `bottomLeft` / `left` / `topLeft`。座標は接続先から自動更新される。`routing` は `elbow`（既定の自動直交）または `straight`。`startArrow` / `endArrow` は `none` / `triangle` / `openArrow` / `diamond` / `oval` / `stealth`。色と線幅は `stroke` / `strokeWidth`。接続先を削除すると線端の位置を保って関連だけ解除する。
+端点の `binding` は同じキャンバス内の図形だけを参照する。`port` は上下左右と四隅の `top` / `topRight` / `right` / `bottomRight` / `bottom` / `bottomLeft` / `left` / `topLeft`。座標は接続先から自動更新される。`routing` は `elbow`（既定の自動直交）または `straight`。曲がる位置を固定する場合は `elbow` の線に `bends: { axis: "horizontal" | "vertical", positions: [{ ratio, offset? }] }` を加える。`axis` は始点から出る向き、`positions`（0〜3件）は途中の区間の位置で、1件目は `axis` の方向、2件目はもう一方の方向と交互に続く。`ratio` は始点0〜終点1の割合、端点の外側は `ratio` を0か1にして `offset`（px）を加える。`patch` で省略すると維持し、`null` で自動に戻す。接続先を横切る位置になった間は自動経路で表示する。`startArrow` / `endArrow` は `none` / `triangle` / `openArrow` / `diamond` / `oval` / `stealth`。色と線幅は `stroke` / `strokeWidth`。接続先を削除すると線端の位置を保って関連だけ解除する。
 
-図形・線はそれぞれ最大500個。直交経路は接続先の輪郭に合わせるが、第三の図形を避けることは保証しない。`getDocumentCanvasConnectorRoute` は現在の描画頂点を返す。DOCXでは編集可能なWordグループ図形・ネイティブ接続参照として出力し、外部Wordの未対応接続点などは解除を警告する。
+図形・線はそれぞれ最大500個。直交経路は接続先の輪郭に合わせるが、第三の図形を避けることは保証しない。`getDocumentCanvasConnectorRoute` は現在の描画頂点を返す。DOCXでは編集可能なWordグループ図形・ネイティブ接続参照として出力し、折れ位置を固定した線はWordの折れ線コネクターになる。Wordの描画キャンバス・グループと、本文に直接描いた線は `drawing_canvas` として読み込む。外部Wordの未対応接続点などは解除を警告する。
 
 ## ページ境界の取得と表示
 

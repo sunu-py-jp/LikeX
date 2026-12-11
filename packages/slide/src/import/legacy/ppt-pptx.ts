@@ -1,4 +1,4 @@
-import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, OFFICE_PACKAGE_LIMITS, officeArtColor, officeArtPreset, officeArtRecords, officeArtString, readOfficeArtDrawing, readOfficeArtImages,
+import { ByteReader, OFFICE_ART, OFFICE_ART_PROPERTY as P, OFFICE_PACKAGE_LIMITS, isOfficeArtLine, officeArtArrowhead, officeArtColor, officeArtConnectorAdjustments, officeArtPreset, officeArtRecords, officeArtString, readOfficeArtDrawing, readOfficeArtImages,
   type OfficeArtImage, type OfficeArtProperty, type OfficeArtRecord, type OfficeArtShape } from "../../core";
 import { SLIDE_LIMITS } from "../../model/limits";
 import { RT, fail, type PptFile, type PptSlideEntry } from "./ppt-file";
@@ -16,7 +16,7 @@ const IMAGE_TYPES: Readonly<Record<string, [type: string, extension: string]>> =
 const PLACEHOLDERS: Readonly<Record<number, string>> = { 1: "title", 2: "body", 3: "ctrTitle", 4: "subTitle", 5: "sldImg", 6: "body", 7: "dt", 8: "sldNum", 9: "ftr", 10: "hdr", 11: "sldImg",
   12: "body", 13: "title", 14: "body", 15: "ctrTitle", 16: "subTitle", 17: "title", 18: "body", 19: "obj", 20: "chart", 21: "tbl", 22: "clipArt", 23: "dgm", 24: "media" };
 const ALIGNMENTS = ["l", "ctr", "r", "just", "dist"], ANCHORS = ["t", "ctr", "b", "t", "ctr", "b", "t", "b", "t", "b"];
-const ARROWHEADS = ["none", "triangle", "stealth", "diamond", "oval", "arrow"], DASHES = ["solid", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot", "dot", "dash", "lgDash", "dashDot", "lgDashDot", "lgDashDotDot"];
+const DASHES = ["solid", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot", "dot", "dash", "lgDash", "dashDot", "lgDashDot", "lgDashDotDot"];
 const ANIMATION_RECORDS = new Set([0xf12b, 0xf12c, 0xf12d, 0xf12e, 0xf12f, 0xf130, 0xf131, 0xf132]);
 const HEADER_MASTER = 0x0301, MAX_SHAPES = 20_000;
 /** The largest text the slide model accepts: 1,000 px at 96 dpi. */
@@ -177,7 +177,7 @@ export function writePptPackage(file: PptFile, title: string | undefined): PptPa
   }
   function lineXml(shape: OfficeArtShape, writer: Writer, lineByDefault: boolean): string {
     if (!flag(shape, P.lineFlags, 0x08, lineByDefault, writer)) return "<a:ln><a:noFill/></a:ln>";
-    const dash = DASHES[property(shape, P.lineDash, writer)?.value ?? 0], start = ARROWHEADS[property(shape, P.lineStart, writer)?.value ?? 0], end = ARROWHEADS[property(shape, P.lineEnd, writer)?.value ?? 0];
+    const dash = DASHES[property(shape, P.lineDash, writer)?.value ?? 0], start = officeArtArrowhead(property(shape, P.lineStart, writer)?.value), end = officeArtArrowhead(property(shape, P.lineEnd, writer)?.value);
     return `<a:ln w="${Math.min(MAX_LINE_EMU, Math.max(0, property(shape, P.lineWidth, writer)?.value ?? 9525))}">${solid(drawingColor(property(shape, P.lineColor, writer)?.value ?? 0, writer.scheme)) || "<a:noFill/>"}` +
       `${dash && dash !== "solid" ? `<a:prstDash val="${dash}"/>` : ""}${start && start !== "none" ? `<a:headEnd type="${start}"/>` : ""}${end && end !== "none" ? `<a:tailEnd type="${end}"/>` : ""}</a:ln>`;
   }
@@ -224,11 +224,11 @@ export function writePptPackage(file: PptFile, title: string | undefined): PptPa
       return `<p:pic><p:nvPicPr>${identity}<p:cNvPicPr/><p:nvPr>${placeholder}</p:nvPr></p:nvPicPr><p:blipFill><a:blip${relation ? ` r:embed="${relation}"` : ""}/>${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
         `<p:spPr>${geometry}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     }
-    const preset = officeArtPreset(shape.shapeType), connector = shape.connector || shape.shapeType === 20 || shape.shapeType >= 32 && shape.shapeType <= 40;
-    if (connector) {
+    const preset = officeArtPreset(shape.shapeType);
+    if (isOfficeArtLine(shape)) {
       const rule = writer.sheet.rules.get(shape.id);
       const connection = rule ? `${rule[0] ? `<a:stCxn id="${rule[0]}" idx="${rule[2]}"/>` : ""}${rule[1] ? `<a:endCxn id="${rule[1]}" idx="${rule[3]}"/>` : ""}` : "";
-      return `<p:cxnSp><p:nvCxnSpPr>${identity}<p:cNvCxnSpPr>${connection}</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr>${geometry}<a:prstGeom prst="${preset ?? "line"}"><a:avLst/></a:prstGeom>${lineXml(shape, writer, true)}</p:spPr></p:cxnSp>`;
+      return `<p:cxnSp><p:nvCxnSpPr>${identity}<p:cNvCxnSpPr>${connection}</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr>${geometry}<a:prstGeom prst="${preset ?? "line"}"><a:avLst>${officeArtConnectorAdjustments(shape)}</a:avLst></a:prstGeom>${lineXml(shape, writer, true)}</p:spPr></p:cxnSp>`;
     }
     const textBox = shape.shapeType === 202, plain = placeholder || textBox, body = textBody(shape, writer, placeholder ? placeholderType : undefined);
     // A shape type without a preset outline is written as a custom shape, which the reader approximates and reports.

@@ -1,4 +1,4 @@
-import { CONNECTOR_PORTS, getConnectorRoute, connectorLocalToWorld, getConnectorPortPoint, type ConnectorBox, type ConnectorEndpoint, type ConnectorPoint, type ConnectorOutline } from "./core-connectors";
+import { CONNECTOR_PORTS, getConnectorRoute, connectorLocalToWorld, getConnectorPortPoint, type ConnectorBox, type ConnectorEndpoint, type ConnectorPoint, type ConnectorOutline, type ConnectorRoute } from "./core-connectors";
 import { getOfficeShapeOutline } from "./core-office-shapes";
 import { DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT } from "./sheet-dimensions";
 import { getShapeDefinition, roundedRectangleRadius, shapeBodyFrame } from "./shapes";
@@ -91,7 +91,7 @@ export function getSpreadsheetLinePoints(sheet: SpreadsheetSheet, drawingId: str
 }
 /** Recalculate the visible path from current endpoint anchors and bound target geometry. */
 export function getSpreadsheetLineRoute(sheet: SpreadsheetSheet, drawingId: string,
-  grid: { columns: readonly number[]; rows: readonly number[] } = sheetDrawingGeometry(sheet), preview?: SpreadsheetLinePoints) {
+  grid: { columns: readonly number[]; rows: readonly number[] } = sheetDrawingGeometry(sheet), preview?: SpreadsheetLinePoints): ConnectorRoute {
   const drawing = sheet.drawings?.find(item => item.id === drawingId);
   if (!drawing || !isSpreadsheetLine(drawing)) throw new Error("指定された線が見つかりません");
   const points = preview ?? getSpreadsheetLinePoints(sheet, drawingId, grid);
@@ -99,7 +99,7 @@ export function getSpreadsheetLineRoute(sheet: SpreadsheetSheet, drawingId: stri
     const item = endpoint.binding && sheet.drawings?.find(candidate => candidate.id === endpoint.binding!.targetId);
     return item && !isSpreadsheetLine(item) ? { id: item.id, box: spreadsheetDrawingBox(sheet, item, grid), outline: spreadsheetDrawingOutline(item) } : undefined;
   };
-  return getConnectorRoute(points.start, points.end, { routing: drawing.routing, startTarget: target(points.start), endTarget: target(points.end) });
+  return getConnectorRoute(points.start, points.end, { routing: drawing.routing, bends: drawing.bends, startTarget: target(points.start), endTarget: target(points.end) });
 }
 /** Label position halfway along the rendered path, including any automatic bends. */
 export function spreadsheetLineRouteMidpoint(points: readonly ConnectorPoint[]): ConnectorPoint {

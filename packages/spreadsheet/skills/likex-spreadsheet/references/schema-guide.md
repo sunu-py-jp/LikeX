@@ -151,7 +151,7 @@ UIの `sheetColorMode` はSPONのフィールドではない。既定の `"light
 | `shape` | `shape`, `fill`, `stroke`, `strokeWidth`、任意の `text`, `fontSize`, `color`, `bold` と下記の文字レイアウト属性 |
 | `text` | `text`, `fontSize`, `color`, `background`、任意の `bold` と下記の文字レイアウト属性 |
 
-`shape` は `rectangle`, `roundedRectangle`, `ellipse`, `triangle`, `rightTriangle`, `diamond`, `parallelogram`, `trapezoid`, `rightArrow`, `leftArrow`, `upArrow`, `downArrow`, `leftRightArrow`, `upDownArrow`, `line`, `arrow`に加え、`bentArrow`, `bentUpArrow`, `uturnArrow`, `leftUpArrow`, `leftRightUpArrow`, `quadArrow`, `chevron`, `homePlate`, `pentagon`, `hexagon`, `octagon`, `star5`, `plus`、および`flowChartProcess`, `flowChartDecision`, `flowChartTerminator`, `flowChartInputOutput`, `flowChartPredefinedProcess`, `flowChartDocument`, `flowChartMultidocument`, `flowChartPreparation`, `flowChartManualInput`, `flowChartManualOperation`, `flowChartMerge`, `flowChartDelay`。カギ矢印は`bentArrow`、上向きカギ矢印は`bentUpArrow`。塗りのあるブロック図形で、2端点の接続線とは異なる。Excelの標準プリセットから取り込み、画像化せず再出力する。角丸長方形の丸み以外のOfficeの個別調整値は警告して既定形へ戻す。Slideの `rect` / `roundRect` とは異なる。
+`shape` は `rectangle`, `roundedRectangle`, `ellipse`, `triangle`, `rightTriangle`, `diamond`, `parallelogram`, `trapezoid`, `rightArrow`, `leftArrow`, `upArrow`, `downArrow`, `leftRightArrow`, `upDownArrow`, `line`, `arrow`に加え、`bentArrow`, `bentUpArrow`, `uturnArrow`, `leftUpArrow`, `leftRightUpArrow`, `quadArrow`, `chevron`, `homePlate`, `pentagon`, `hexagon`, `octagon`, `star5`, `plus`、および`flowChartProcess`, `flowChartDecision`, `flowChartTerminator`, `flowChartInputOutput`, `flowChartPredefinedProcess`, `flowChartDocument`, `flowChartMultidocument`, `flowChartPreparation`, `flowChartManualInput`, `flowChartManualOperation`, `flowChartMerge`, `flowChartDelay`, `flowChartMagneticDisk`, `flowChartMagneticDrum`、円柱の`can`。カギ矢印は`bentArrow`、上向きカギ矢印は`bentUpArrow`。塗りのあるブロック図形で、2端点の接続線とは異なる。Excelの標準プリセットから取り込み、画像化せず再出力する。角丸長方形の丸み以外のOfficeの個別調整値は警告して既定形へ戻す。Slideの `rect` / `roundRect` とは異なる。
 
 `cornerRadiusRatio?: number` は角丸長方形の短辺に対する半径の比率。有限の0〜0.5を受け付け、省略は0.16667、0は角なし。図形の直下へ置く。外形・文字領域・接続点へ反映し、SPON・コピー・Undo/Redo・XLSXで保持する。XLSXの `roundRect` の `adj` は比率×100000で、Office出力時は整数へ丸める。接続先のカスタム形状も値を保持する。
 
@@ -215,11 +215,11 @@ XLSXの取り込み用設定は保存モデルに含めない。既定では入�
 
 ### 線の保存構造
 
-`shape: "line"` は任意の `line: { start: { anchor, binding? }, end: { anchor, binding? } }` と `routing?: "straight" | "elbow"`, `startArrow?`, `endArrow?` を持つ。`routing` は2端点を持つ線専用で、省略は直線。正規化ではstraightを省略し、elbowだけを保存する。折れ線の中間点は接続先に合わせて再計算し、保存しない。端点の `anchor` は同じシートのセルアンカー（行列は0始まり、offsetは-10,000〜10,000px）、bindingは `{ targetId, port }`。自由端点は行列寸法・挿入に追従し、接続端点は同シート非線描画の8接続点に追従する。`line` があればrotation/flipX/flipYを併用しない。水平・垂直線も端点はそのまま保存し、共通のwidth/heightキャッシュだけを1px以上にする。現在の経路の全頂点・外接矩形は `getSpreadsheetLineRoute` で取得し、キャッシュから推測しない。
+`shape: "line"` は任意の `line: { start: { anchor, binding? }, end: { anchor, binding? } }` と `routing?: "straight" | "elbow"`, `startArrow?`, `endArrow?` を持つ。`routing` は2端点を持つ線専用で、省略は直線。正規化ではstraightを省略し、elbowだけを保存する。折れ線の中間点は接続先に合わせて再計算し、保存しない。曲がる位置を固定した線だけが任意の `bends: { axis, positions: [{ ratio, offset? }] }` を持つ（最大3件、elbow専用）。端点の `anchor` は同じシートのセルアンカー（行列は0始まり、offsetは-10,000〜10,000px）、bindingは `{ targetId, port }`。自由端点は行列寸法・挿入に追従し、接続端点は同シート非線描画の8接続点に追従する。`line` があればrotation/flipX/flipYを併用しない。水平・垂直線も端点はそのまま保存し、共通のwidth/heightキャッシュだけを1px以上にする。現在の経路の全頂点・外接矩形は `getSpreadsheetLineRoute` で取得し、キャッシュから推測しない。
 
 旧 `shape: "line" / "arrow"` の矩形形式は読み込み可能。新規は `lines.insert` の2端点で作り、矢印は `none|triangle|openArrow|diamond|oval|stealth` を両端へ個別に指定する。旧arrowでendArrow省略ならtriangle、他はnone。セルアンカーとワールド座標を取り違えないよう、直接JSONを組み立てるよりコマンドを優先する。SPONは接続と線の文字を保持し、XLSXは標準cxnSp＋8点custGeomで接続を保持するが、線の文字は独立テキストボックスへ分離して警告する。
 
-折れ線のXLSX出力は標準cxnSpのカスタム経路で端点・接続先・矢印を保持する。外部OfficeのbentConnector2〜5は取り込めるが、手動の曲がり角や調整値は自動経路へ変換して警告する。自動経路は接続先2図形のみを回避対象とし、無関係な図形は回避しない。接続先が重なる場合やOffice側の再配線では経路が異なる場合がある。
+折れ線のXLSX出力は標準cxnSpのカスタム経路で端点・接続先・矢印を保持する。外部OfficeのbentConnector2〜5は調整した曲がり角を `bends` として取り込み、同じ標準形状で書き戻す。斜めに回転した線と、曲がり角が接続先を横切る線は自動経路へ変えて警告する。自動経路は接続先2図形のみを回避対象とし、無関係な図形は回避しない。接続先が重なる場合やOffice側の再配線では経路が異なる場合がある。
 
 ## XLSXの数値書式の取り込み
 

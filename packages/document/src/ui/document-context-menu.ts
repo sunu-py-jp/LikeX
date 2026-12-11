@@ -59,8 +59,8 @@ export function createDocumentContextMenuItems(getEditor: () => DocumentEditor, 
     add("shape-duplicate", "図形を複製", () => execute({ type: "shape.insert", at: block.to, ...attrs }), { write: true });
   }
   // A block placed on the page can be returned to the text, where it is moved and resized like any other.
-  if ((block.node.type === "image" || block.node.type === "shape") && block.node.attrs.position) {
-    const type = block.node.type === "image" ? "image.update" : "shape.update";
+  if ((block.node.type === "image" || block.node.type === "shape" || block.node.type === "drawing_canvas") && block.node.attrs.position) {
+    const type = block.node.type === "image" ? "image.update" : block.node.type === "shape" ? "shape.update" : "canvas.update";
     add(`${target.kind}-inline`, `${name}を本文中に配置`, () => execute({ type, id: block.id, position: null }), { write: true });
   }
   add(`${target.kind}-delete`, `${name}を削除`, () => execute({ type: "block.delete", id: block.id }), { write: true, danger: true, separatorBefore: true });

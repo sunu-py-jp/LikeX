@@ -1,4 +1,5 @@
 import { getSlideShapeTextRect } from "../model/shapes";
+import { getOfficeShapePathFill } from "../model/core-office-shapes";
 import type { SlideElement, SlideShapeElement, SlideTextElement } from "../model/types";
 import { resolveSlideAppearance } from "../model/index";
 import { validateSlideImageSource } from "../model/image-source";
@@ -149,7 +150,8 @@ function drawShape(context: CanvasRenderingContext2D, element: SlideShapeElement
   if (shape.kind === "paths") {
     for (const geometry of shape.paths) {
       const path = new Path2D(geometry.d);
-      if (geometry.fill !== false && element.fill !== "transparent") { context.fillStyle = element.fill; context.fill(path); }
+      const fill = getOfficeShapePathFill(geometry, element.fill);
+      if (fill !== "none" && fill !== "transparent") { context.fillStyle = fill; context.fill(path); }
       if (geometry.stroke !== false && element.strokeWidth > 0 && element.stroke !== "transparent") {
         context.strokeStyle = element.stroke; context.lineWidth = element.strokeWidth; context.lineJoin = "round"; context.stroke(path);
       }
