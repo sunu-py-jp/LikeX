@@ -77,7 +77,7 @@ const getContextMenuItems: ExplorerContextMenuProvider = context => {
 | グループ | 項目 |
 | --- | --- |
 | 作成 | 「新しいファイル」「新しいフォルダ」、`getContextMenuItems` の `placement: "create"` の項目 |
-| アップロード | 「ファイルをアップロード」「フォルダをアップロード」、`getAddItems` の項目（行の右端に補助ボタン） |
+| アップロード | 「ファイルをアップロード」「フォルダをアップロード」、`getAddItems` の項目（行の右端に補助ボタン。[区切り線](./add-items.md#区切り線)も引けます） |
 | そのほか | 「貼り付け」、「配下を読み込む」、リンクフォルダの中の「最新の状態に更新」、`getContextMenuItems` の `placement` を省略した項目 |
 
 `getAddItems` の項目は、アップロードの機能を無効にして標準の2項目が隠れていても、同じ位置に表示します。検索結果・お気に入り・最近更新した項目の一覧では表示しません。

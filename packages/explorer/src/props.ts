@@ -153,7 +153,7 @@ export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave
   getHeaderItems?: ExplorerHeaderItemProvider;
   /** Offer the host's own ways to add something, beside the built-in uploads: in the header's add button, the
    * empty-space menu and the empty folder's add button. Called only where there is a folder to add to. A row may
-   * carry a side action that stays pressable while the row itself is disabled. Handlers follow getHeaderItems. */
+   * carry a side action that stays pressable while the row itself is disabled, and a line before it. Handlers follow getHeaderItems. */
   getAddItems?: ExplorerAddItemProvider;
   /** Accept drags started by the host's own elements. The registered DataTransfer types are detected like dragged
    * files; on drop, onDrop turns their data into the files to add. Follows the upload switches and limits. */

@@ -28,6 +28,8 @@ export type ExplorerAddItem = Readonly<{
   disabled?: boolean;
   /** Tooltip. On a disabled item it tells the user why. */
   title?: string;
+  /** Draw a line before this addition. Where the list starts with it, or a line is already there, none is added. */
+  separatorBefore?: boolean;
   /** Return nothing for a host-side action, or a change that is applied like a context-menu result. */
   onSelect: (context: ExplorerAddItemContext, operation: OperationContext) =>
     MaybePromise<ContextMenuResult<ExplorerContextMenuChange> | void>;
@@ -60,6 +62,7 @@ export function resolveExplorerAddItems(
   return Object.freeze((items as unknown[]).map(item => {
     if (!plain(item) || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) || !labelled(item) ||
       (item.disabled !== undefined && typeof item.disabled !== "boolean") ||
+      (item.separatorBefore !== undefined && typeof item.separatorBefore !== "boolean") ||
       (item.action !== undefined && (!plain(item.action) || !labelled(item.action)))) throw invalid();
     ids.add(item.id);
     const { action, ...rest } = item as ExplorerAddItem;

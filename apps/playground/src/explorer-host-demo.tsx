@@ -175,6 +175,14 @@ export default function ExplorerHostDemo() {
       },
       action: connected ? undefined : { label: "連携", title: "外部サービスのアカウントを連携します（デモ）",
         onSelect() { setConnected(true); explorerRef.current?.notify({ kind: "success", message: "外部サービスと連携しました（デモ）" }); } },
+    }, {
+      id: "import-template",
+      label: "ひな形から追加",
+      icon: <FileText />,
+      // A group of its own, apart from the import above.
+      separatorBefore: true,
+      onSelect: captured => ({ change: { type: "upload", parentId: captured.parentId,
+        files: [new File(["議題:\n決定事項:\n"], "議事録のひな形.txt", { type: "text/plain" })] } }),
     }];
   }, [choose, connected]);
 

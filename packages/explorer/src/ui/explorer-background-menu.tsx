@@ -97,7 +97,7 @@ export function ExplorerBackgroundMenu({ children }: { children: ReactElement })
               <FolderUp />フォルダをアップロード
             </ContextMenu.Item>
           )}
-          <ExplorerAddMenuItems menu={addMenu} kind="context" locked={addLocked} defer={actionHandoff.defer} />
+          <ExplorerAddMenuItems menu={addMenu} kind="context" locked={addLocked} continues={hasUpload} defer={actionHandoff.defer} />
           {hasPaste && <>
             {(hasCreateGroup || hasUploadGroup) && <ContextMenu.Separator className={menuSeparatorClass} />}
             <ContextMenu.Item className={menuItemClass} disabled={disabled || !canPaste || !!refused.paste} onSelect={() => void paste(targetParent)}>

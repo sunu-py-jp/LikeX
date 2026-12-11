@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactElement } from "react";
+import { Fragment, useRef, type ReactElement } from "react";
 import { File, Folder } from "lucide-react";
 import { useExplorerFields } from "../state/explorer-context";
 import type { ExplorerAddMenu } from "../state/use-explorer-context-menu";
@@ -25,11 +25,14 @@ export function useExplorerAddItemsLocked(refusedUpload: string | undefined) {
  * A side action is a second menu item of its row, not a button inside the first: it is reached with the
  * arrow keys and stays pressable while its row is disabled.
  */
-export function ExplorerAddMenuItems({ menu, kind, locked, separate = false, defer }: {
+export function ExplorerAddMenuItems({ menu, kind, locked, separate = false, continues = false, defer }: {
   menu: ExplorerAddMenu | null;
   kind: "dropdown" | "context";
   locked: boolean;
+  /** Always draw a line before the first addition. */
   separate?: boolean;
+  /** Built-in rows of the same group stand directly before, so the first addition can ask for a line of its own. */
+  continues?: boolean;
   /** Runs the host's handler after the menu has closed and released its focus. */
   defer: (action: () => void) => void;
 }) {
@@ -38,23 +41,25 @@ export function ExplorerAddMenuItems({ menu, kind, locked, separate = false, def
   const Item = kind === "context" ? ContextMenu.Item : DropdownMenu.Item;
   const Separator = kind === "context" ? ContextMenu.Separator : DropdownMenu.Separator;
   return <>
-    {separate && <Separator className={menuSeparatorClass} />}
-    {menu.items.map(item => {
+    {menu.items.map((item, index) => {
+      const line = index ? item.separatorBefore : separate || (continues && item.separatorBefore);
       const disabled = item.disabled || locked;
       // A disabled menu item receives no pointer, so its row shows why it is disabled. The side action does not inherit that.
       const reason = disabled && item.title ? item.title : undefined;
-      return <div key={item.id} role="none" data-explorer-add-item={item.id} title={reason}
-        className="lxe:flex lxe:items-center lxe:gap-1.5">
-        <Item className={mergeExplorerClasses(menuItemClass, "lxe:min-w-0 lxe:flex-1")} disabled={disabled} title={item.title}
-          onSelect={() => defer(() => { void runAddItem(menu, item, "item"); })}>
-          {item.icon}{item.label}
-        </Item>
-        {item.action && <Item className={mergeExplorerClasses(actionClass, "lxe:mr-1")} disabled={locked}
-          data-explorer-add-action={item.id} aria-label={describeExplorerAddItemAction(item)} title={item.action.title ?? (reason ? "" : undefined)}
-          onSelect={() => defer(() => { void runAddItem(menu, item, "action"); })}>
-          {item.action.label}
-        </Item>}
-      </div>;
+      return <Fragment key={item.id}>
+        {line && <Separator className={menuSeparatorClass} />}
+        <div role="none" data-explorer-add-item={item.id} title={reason} className="lxe:flex lxe:items-center lxe:gap-1.5">
+          <Item className={mergeExplorerClasses(menuItemClass, "lxe:min-w-0 lxe:flex-1")} disabled={disabled} title={item.title}
+            onSelect={() => defer(() => { void runAddItem(menu, item, "item"); })}>
+            {item.icon}{item.label}
+          </Item>
+          {item.action && <Item className={mergeExplorerClasses(actionClass, "lxe:mr-1")} disabled={locked}
+            data-explorer-add-action={item.id} aria-label={describeExplorerAddItemAction(item)} title={item.action.title ?? (reason ? "" : undefined)}
+            onSelect={() => defer(() => { void runAddItem(menu, item, "action"); })}>
+            {item.action.label}
+          </Item>}
+        </div>
+      </Fragment>;
     })}
   </>;
 }

@@ -92,6 +92,7 @@ test('malformed additions are rejected as a whole', () => {
     'no handler': [{ id: 'a', label: 'A' }],
     'non-boolean disabled': [{ ...ok, disabled: 'yes' }],
     'non-string title': [{ ...ok, title: 3 }],
+    'non-boolean separator': [{ ...ok, separatorBefore: 'yes' }],
     'side action that is not an object': [{ ...ok, action: '連携' }],
     'side action without a label': [{ ...ok, action: { label: ' ', onSelect: noop } }],
     'side action without a handler': [{ ...ok, action: { label: '連携' } }],
@@ -175,6 +176,26 @@ test('the header, the empty-space menu and the empty folder list the same additi
   assert.equal(context.windowId, 'main'); assert.equal(typeof context.tabId, 'string');
   assert.deepEqual(context.getEntries(), []);
   assert.equal('target' in context, false); assert.equal('selectedEntries' in context, false);
+});
+
+test('a separator can be drawn before any addition, without doubling or leading a list', async t => {
+  const additions = ['A', '|', 'B', '[連携]', 'C', '|', 'D'];
+  const getAddItems = ({ source }) => [{ id: 'a', label: 'A', onSelect: noop, separatorBefore: source === 'context-menu' }, { id: 'b', label: 'B', onSelect: noop, separatorBefore: true, action: { label: '連携', onSelect: noop } },
+    { id: 'c', label: 'C', onSelect: noop, separatorBefore: false }, { id: 'd', label: 'D', onSelect: noop, disabled: true, separatorBefore: true }];
+  const view = await mount(t, { initialEntries: [], getAddItems });
+  for (const name of ['header', 'empty-state']) assert.deepEqual(await view.rows(name), ['ファイルを選択', 'フォルダを選択', '|', ...additions], name);
+  // Only here the first addition can ask for a line of its own: the additions otherwise continue the upload group.
+  assert.deepEqual(await view.rows('context-menu'), ['新しいファイル', '新しいフォルダ', '|', 'ファイルをアップロード', 'フォルダをアップロード', '|', ...additions, '|', '貼り付け']);
+
+  // Where the Explorer draws the line itself, a separator before the first addition adds no second one.
+  await view.update({ getAddItems: context => getAddItems(context).map(item => ({ ...item, separatorBefore: true })) });
+  const all = ['A', '|', 'B', '[連携]', '|', 'C', '|', 'D'];
+  for (const name of ['header', 'empty-state']) assert.deepEqual(await view.rows(name), ['ファイルを選択', 'フォルダを選択', '|', ...all], name);
+  await view.update({ features: { uploadFiles: false, uploadFolders: false } });
+  for (const name of ['header', 'empty-state']) assert.deepEqual(await view.rows(name), all, `${name} starts with a row`);
+  assert.deepEqual(await view.rows('context-menu'), ['新しいファイル', '新しいフォルダ', '|', ...all, '|', '貼り付け']);
+  await view.update({ features: { uploadFiles: false, uploadFolders: false, createFile: false, createFolder: false, copy: false, move: false } });
+  assert.deepEqual(await view.rows('context-menu'), all);
 });
 
 test('an Explorer without additions keeps its header button, its empty-space menu and the single add button of an empty folder', async t => {
