@@ -153,6 +153,7 @@
 <li>フォルダ自体の移動や削除も禁止する場合は、同期しているフォルダに <code>appliesTo: [&quot;self&quot;]</code> の拒否を追加します。名前変更だけを許可する、といった組み合わせにできます。</li>
 <li><code>&quot;direct&quot;</code> だけの拒否は、上位のフォルダごとの操作を止めません。たとえば <code>delete</code> だけを <code>&quot;direct&quot;</code> で拒否した項目は、別のフォルダへ移動してからそのフォルダを削除できます。この変更は保存時の確認で拒否され、下書きが残ります。編集中から止めるには、この例のように <code>move</code> も拒否します。</li>
 <li>保存時は、保存前の一覧を基準に確認します。保存前に入っていたフォルダも削除されている項目だけを、フォルダと一緒に削除したものとして扱います。</li>
+<li><a href="../folder-loading/index.html">フォルダ単位の遅延読み込み</a>では、フォルダの名前変更・移動の前に配下の取得が必要です。同期しているフォルダを読み込まずに名前変更・移動させるには、<code>folderLoading.canRenameAndMoveUnloaded</code> で<a href="../folder-loading/index.html#rename-move-unloaded">そのフォルダを指定</a>します。</li>
 </ul>
 <h3 id="最上位への追加だけを禁止する">最上位への追加だけを禁止する<a class="heading-link" href="#%E6%9C%80%E4%B8%8A%E4%BD%8D%E3%81%B8%E3%81%AE%E8%BF%BD%E5%8A%A0%E3%81%A0%E3%81%91%E3%82%92%E7%A6%81%E6%AD%A2%E3%81%99%E3%82%8B" aria-label="この見出しへのリンク">#</a></h3>
 <div class="code-example"><div class="code-toolbar"><span>tsx</span><button type="button" data-copy-code aria-label="コードをコピー">コピー</button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> <span class="syntax-keyword">type</span> { ExplorerEntryPermission, ExplorerEntryPermissionsResolver } <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;@likex/explorer&quot;</span>;

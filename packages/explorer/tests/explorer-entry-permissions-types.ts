@@ -16,6 +16,7 @@ import {
   type ExplorerEntryPermissionDenials,
   type ExplorerEntryPermissionDenialOptions,
 } from "../src/model-entry";
+import type { ExplorerFolderLoadingOptions } from "../src/model-entry";
 import {
   findExplorerEntryPermissionDenials as uiFindDenials,
   type ExplorerEntryPermissionsResolver as UIResolver, type ExplorerEntryPermissionScope as UIScope,
@@ -136,3 +137,16 @@ export function protectSyncedContents(
     };
   };
 }
+
+// The guide's companion for a listing that is read one folder at a time.
+export function syncedFolderLoading(syncedFolderIds: ReadonlySet<string>): ExplorerFolderLoadingOptions {
+  return {
+    initialLoadedFolderIds: ["root"],
+    canRenameAndMoveUnloaded: folder => syncedFolderIds.has(folder.id) && folder.path.startsWith("/"),
+  };
+}
+const answersOnlyTrueOrFalse: ExplorerFolderLoadingOptions = {
+  // @ts-expect-error The answer is a boolean.
+  canRenameAndMoveUnloaded: () => "yes",
+};
+void answersOnlyTrueOrFalse;

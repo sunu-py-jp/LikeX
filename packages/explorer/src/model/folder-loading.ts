@@ -1,7 +1,8 @@
 import { createDraftSnapshot, type ExplorerEntry, type ExplorerSnapshot } from "./draft";
 import { getEntryIndex } from "./entry-index";
 import { getEntryPath } from "./entries";
-import type { ExplorerEntryPermissionCheck } from "./entry-permissions";
+import type { ExplorerEntryOperation, ExplorerEntryPermissionCheck } from "./entry-permissions";
+import { describeEntry, type ExplorerItemInfo } from "./item-info";
 
 export type ExplorerFolderLoadRequest = Readonly<{ folderId: string; path: string }>;
 export type ExplorerFolderLoadContext = Readonly<{ signal: AbortSignal }>;
@@ -11,6 +12,14 @@ export type ExplorerFolderLoadHandler = (request: ExplorerFolderLoadRequest, con
 export type ExplorerFolderLoadingOptions = Readonly<{
   /** Read on mount. Cached entries require their ancestor chain; omitted folders are not complete. */
   initialLoadedFolderIds?: readonly string[];
+  /**
+   * Return true for a folder that is renamed and moved with whatever it holds: a rename or move
+   * does not wait for that folder, or for a folder below it, to be loaded. Entries that are not
+   * loaded are not asked for their permissions. Every other operation reads the folder as before.
+   * Asked on each rename and move, about the folders above one that is not loaded and then about
+   * that folder, until one answers true.
+   */
+  canRenameAndMoveUnloaded?: (folder: ExplorerItemInfo) => boolean;
 }>;
 export type ExplorerFolderLoadOptions = Readonly<{ recursive?: boolean; signal?: AbortSignal }>;
 export type ExplorerFolderLoadState = Readonly<{ status: "unloaded" | "loading" | "loaded" | "error"; error: string | null }>;
@@ -58,30 +67,59 @@ export function mergeExplorerFolderEntries(baseline: ExplorerSnapshot, draft: Ex
   return { baseline: nextBaseline, draft: nextDraft, addedCount: added.length };
 }
 
+/** Renaming or moving a folder changes that entry alone: what it holds follows it by its parent. */
+const followingOperations: ReadonlySet<ExplorerEntryOperation> = new Set(["rename", "move"]);
+
 /** @internal Loading is a separate prerequisite from host edit permission. */
 export function assertExplorerFoldersLoaded(entries: readonly ExplorerEntry[], checks: readonly ExplorerEntryPermissionCheck[],
-  isLoaded: (id: string) => boolean): void {
-  const index = getEntryIndex(entries), required = new Set<string>();
+  isLoaded: (id: string) => boolean, canFollowUnloaded?: ExplorerFolderLoadingOptions["canRenameAndMoveUnloaded"]): void {
+  const index = getEntryIndex(entries);
+  // In the order the checks need them. True while only a rename or move takes the folder along.
+  const needed = new Map<string, boolean>();
+  const need = (id: string, follows = false) => { needed.set(id, follows && needed.get(id) !== false); };
   for (const check of checks) {
     const entry = index.byId.get(check.id);
-    if (check.operation === "rename" && entry) required.add(entry.parent);
+    if (check.operation === "rename" && entry) need(entry.parent);
     if (["createFile", "createFolder", "upload", "copy", "move"].includes(check.operation) && !check.recursive
       && (check.id === "root" || entry?.kind === "folder"))
-      required.add(check.id);
+      need(check.id);
     if (check.recursive) {
+      const follows = !check.destination && followingOperations.has(check.operation);
       const pending = [check.id], visited = new Set<string>();
       while (pending.length) {
         const id = pending.pop()!;
         if (visited.has(id)) continue;
         visited.add(id);
         if (id === "root" || index.byId.get(id)?.kind === "folder") {
-          required.add(id);
+          need(id, follows);
           for (const child of index.folderChildrenByParent.get(id) ?? []) pending.push(child.id);
         }
       }
     }
   }
-  // A link's contents are no part of the listing, so no operation on the listing waits for them.
-  for (const id of required) if (!(id !== "root" && index.byId.get(id)?.linked) && !isLoaded(id))
+  // Whether the host marks the folder or a folder above it. The topmost folder is asked first,
+  // so that nothing below a marked folder is asked about.
+  const answers = new Map<string, boolean>();
+  const marked = (id: string): boolean => {
+    if (typeof canFollowUnloaded !== "function") return false;
+    const chain: ExplorerEntry[] = [];
+    let result = false;
+    for (let at = index.byId.get(id); at; at = index.byId.get(at.parent)) {
+      const known = answers.get(at.id);
+      if (known !== undefined) { result = known; break; }
+      if (chain.includes(at)) break;
+      chain.push(at);
+    }
+    for (let position = chain.length - 1; position >= 0; position--) {
+      const folder = chain[position]!;
+      result ||= folder.kind === "folder" && canFollowUnloaded(describeEntry(entries, folder, index)) === true;
+      answers.set(folder.id, result);
+    }
+    return result;
+  };
+  for (const [id, follows] of needed) {
+    // A link's contents are no part of the listing, so no operation on the listing waits for them.
+    if (id !== "root" && index.byId.get(id)?.linked || isLoaded(id) || follows && marked(id)) continue;
     throw new Error(`フォルダ「${index.byId.get(id)?.name ?? id}」の「配下を読み込む」を実行してから操作してください`);
+  }
 }

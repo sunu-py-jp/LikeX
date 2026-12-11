@@ -549,6 +549,7 @@
       "onLoadFolder",
       "folderLoading",
       "initialLoadedFolderIds",
+      "canRenameAndMoveUnloaded",
       "loadFolder",
       "recursive",
       "folder-load",
@@ -575,6 +576,11 @@
       {
         "id": "明示的な読み込みと未取得範囲の操作",
         "title": "明示的な読み込みと未取得範囲の操作",
+        "depth": 2
+      },
+      {
+        "id": "未取得のまま名前変更移動できるフォルダを指定する",
+        "title": "未取得のまま名前変更・移動できるフォルダを指定する",
         "depth": 2
       },
       {

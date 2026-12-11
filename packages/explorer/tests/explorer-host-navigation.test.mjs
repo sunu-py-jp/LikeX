@@ -565,3 +565,20 @@ test('containing-folder navigation uses only known metadata and lazy-loads the d
   await change(() => parentListing.resolve([entry('note', 'Notes.TXT', 'docs'), entry('second', 'Second.txt', 'docs')]));
   assert.deepEqual(hook.current.selected, ['note']); assert.equal(hook.current.dirty, false);
 });
+
+test('the screen and the handle rename and move a marked folder that is not loaded, and still read it to delete it', async t => {
+  const hook = await mount(t, { onLoadFolder: () => [],
+    folderLoading: { initialLoadedFolderIds: ['root', 'archive'], canRenameAndMoveUnloaded: item => item.id === 'projects' } });
+  const api = hook.ref.current, found = id => api.getEntries().find(item => item.id === id);
+  await change(() => { assert.equal(hook.current.act('rename', ['projects'], { name: 'Named' }), true); });
+  await change(async () => { assert.equal(await api.execute({ action: 'move', ids: ['projects'], parent: 'archive' }), true); });
+  assert.deepEqual([found('projects').name, found('projects').parent], ['Named', 'archive']);
+  assert.equal(hook.current.getFolderLoadState('docs').status, 'unloaded');
+  await change(() => { assert.equal(hook.current.act('delete', ['projects']), false); });
+  await change(async () => { assert.equal(await api.execute({ action: 'delete', ids: ['projects'] }), false); });
+  assert.equal(found('projects').name, 'Named');
+  await hook.update({ folderLoading: {} });
+  await change(() => { assert.equal(hook.current.act('rename', ['projects'], { name: 'Again' }), false); });
+  await change(async () => { assert.equal(await api.execute({ action: 'rename', ids: ['projects'], name: 'Again' }), false); });
+  assert.equal(found('projects').name, 'Named');
+});

@@ -260,3 +260,101 @@ test('a load queued immediately before saving settles without invoking a stale h
   assert.equal(hook.current.getFolderLoadState('root').status, 'unloaded');
   await change(() => persistence.resolve()); assert.equal(await saving, true);
 });
+
+test('a rename or move does not wait for a folder the host marks, nor for what is below it', async t => {
+  const asked = [];
+  const marked = item => { asked.push(`${item.kind}:${item.path}`); return item.id === 'synced'; };
+  const hook = await mount(t, {
+    initialEntries: [folder('plain'), folder('holder'), folder('synced', 'holder'), folder('target'), entry('note')],
+    folderLoading: { initialLoadedFolderIds: ['root', 'holder', 'target'], canRenameAndMoveUnloaded: marked },
+    onLoadFolder: ({ folderId }) => folderId === 'synced' ? [folder('inner', 'synced'), entry('doc', 'synced')] : [],
+  });
+  const refused = action => assert.throws(() => hook.current.apply(action), /配下を読み込む/);
+  const path = id => {
+    const byId = new Map(hook.current.entries.map(item => [item.id, item]));
+    let result = '';
+    for (let at = byId.get(id); at; at = byId.get(at.parent)) result = `/${at.name}${result}`;
+    return result;
+  };
+  // A folder that is not marked is read first. Only folders that are not loaded are asked about.
+  assert.throws(() => hook.current.apply({ action: 'rename', ids: ['plain'], name: 'renamed' }), /フォルダ「plain」の「配下を読み込む」/);
+  assert.deepEqual([...new Set(asked)], ['folder:/plain']);
+  asked.length = 0;
+  await change(() => hook.current.apply({ action: 'rename', ids: ['target'], name: 'archive' }));
+  assert.deepEqual(asked, []);
+  // The marked folder itself, and a folder that holds it.
+  await change(() => hook.current.apply({ action: 'rename', ids: ['synced'], name: 'named by the host' }));
+  await change(() => hook.current.apply({ action: 'move', ids: ['synced'], parent: 'target' }));
+  await change(() => hook.current.apply({ action: 'rename', ids: ['target'], name: 'kept' }));
+  await change(() => hook.current.apply({ action: 'move', ids: ['target'], parent: 'holder' }));
+  assert.equal(path('synced'), '/holder/kept/named by the host');
+  assert.equal(hook.current.getFolderLoadState('synced').status, 'unloaded');
+  // Operations that act on each entry below it, and receiving entries, read it as before.
+  refused({ action: 'delete', ids: ['synced'] });
+  refused({ action: 'copy', ids: ['synced'], parent: 'root' });
+  refused({ action: 'delete', ids: ['holder'] });
+  assert.throws(() => hook.current.apply({ action: 'move', ids: ['note'], parent: 'synced' }), /フォルダ「named by the host」の「配下を読み込む」/);
+  refused({ action: 'createFile', parent: 'synced', name: 'new.txt' });
+  // Folders below a marked folder are not waited for either, whichever folder is operated.
+  assert.equal(await load(hook, 'synced'), true);
+  assert.equal(hook.current.getFolderLoadState('inner').status, 'unloaded');
+  asked.length = 0;
+  await change(() => hook.current.apply({ action: 'rename', ids: ['synced'], name: 'synced' }));
+  await change(() => hook.current.apply({ action: 'rename', ids: ['inner'], name: 'inside' }));
+  assert.equal(path('inner'), '/holder/kept/synced/inside');
+  // The folders above the one that is not loaded are asked first, and nothing below a marked folder is.
+  assert.deepEqual([...new Set(asked)].sort(), ['folder:/holder', 'folder:/holder/kept', 'folder:/holder/kept/named by the host',
+    'folder:/holder/kept/synced']);
+  // A destination that is not loaded is read whatever is marked.
+  refused({ action: 'move', ids: ['holder'], parent: 'plain' });
+  // Only a function that answers true marks a folder, and the latest one is asked.
+  for (const canRenameAndMoveUnloaded of [() => 'yes', () => false, true, undefined]) {
+    await hook.update({ folderLoading: { canRenameAndMoveUnloaded } });
+    refused({ action: 'rename', ids: ['inner'], name: 'again' });
+    refused({ action: 'move', ids: ['synced'], parent: 'root' });
+  }
+  await hook.update({ folderLoading: { canRenameAndMoveUnloaded: item => item.id === 'inner' } });
+  await change(() => hook.current.apply({ action: 'rename', ids: ['inner'], name: 'again' }));
+  await change(() => hook.current.apply({ action: 'move', ids: ['synced'], parent: 'root' }));
+  assert.equal(path('inner'), '/synced/again');
+});
+
+test('renaming and moving a marked folder that is not loaded saves that entry alone and leaves it to be read later', async t => {
+  const requests = []; let saved;
+  const hook = await mount(t, {
+    initialEntries: [folder('synced'), folder('target')],
+    folderLoading: { initialLoadedFolderIds: ['root', 'target'], canRenameAndMoveUnloaded: item => item.id === 'synced' },
+    onLoadFolder: ({ folderId, path }) => { requests.push(`${folderId}:${path}`); return folderId === 'synced' ? [entry('doc', 'synced')] : []; },
+    onSave(payload) { saved = payload; },
+  });
+  await change(() => hook.current.apply({ action: 'rename', ids: ['synced'], name: 'named' }));
+  await change(() => hook.current.apply({ action: 'move', ids: ['synced'], parent: 'target' }));
+  let stored; await change(async () => { stored = await hook.current.save(); });
+  assert.equal(stored, true);
+  assert.deepEqual(saved.changes.updated.map(item => [item.id, item.parent, item.name]), [['synced', 'target', 'named']]);
+  assert.equal(saved.changes.created.length + saved.changes.deleted.length, 0);
+  assert.deepEqual([...saved.scope.loadedFolderIds].sort(), ['root', 'target']);
+  assert.equal(hook.current.getFolderLoadState('synced').status, 'unloaded');
+  assert.equal(await load(hook, 'synced'), true);
+  assert.deepEqual(requests, ['synced:/target/named']);
+  assert.equal(hook.current.dirty, false);
+  assert.deepEqual(hook.current.entries.filter(item => item.parent === 'synced').map(item => item.id), ['doc']);
+});
+
+test('entries known below a marked folder still answer for themselves when it is renamed or moved', async t => {
+  const message = '同期元で管理されています'; let appliesTo = ['self'];
+  const hook = await mount(t, {
+    initialEntries: [folder('synced'), folder('inner', 'synced'), entry('doc', 'synced'), folder('target')],
+    folderLoading: { initialLoadedFolderIds: ['root', 'synced', 'target'], canRenameAndMoveUnloaded: item => item.id === 'synced' },
+    onLoadFolder: () => [],
+    getEntryPermissions: item => item.id === 'doc'
+      ? { rename: { allowed: false, message, appliesTo }, move: { allowed: false, message, appliesTo } } : undefined,
+  });
+  assert.throws(() => hook.current.apply({ action: 'rename', ids: ['synced'], name: 'named' }), new RegExp(message));
+  assert.throws(() => hook.current.apply({ action: 'move', ids: ['synced'], parent: 'target' }), new RegExp(message));
+  appliesTo = ['direct'];
+  await change(() => hook.current.apply({ action: 'rename', ids: ['synced'], name: 'named' }));
+  await change(() => hook.current.apply({ action: 'move', ids: ['synced'], parent: 'target' }));
+  assert.throws(() => hook.current.apply({ action: 'rename', ids: ['doc'], name: 'other.txt' }), new RegExp(message));
+  assert.equal(hook.current.getFolderLoadState('inner').status, 'unloaded');
+});

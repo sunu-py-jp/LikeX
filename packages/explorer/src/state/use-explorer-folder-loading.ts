@@ -237,7 +237,8 @@ export function useExplorerFolderLoading(input: Options) {
     changed();
   }, [cancelAll, changed, publishLinked]);
   const assertLoadedForChecks = useCallback((checks: readonly ExplorerEntryPermissionCheck[]) => {
-    if (lazy.current) assertExplorerFoldersLoaded(policy.current.getSnapshots().draft.entries, checks, isLoaded);
+    if (lazy.current) assertExplorerFoldersLoaded(policy.current.getSnapshots().draft.entries, checks, isLoaded,
+      policy.current.options?.canRenameAndMoveUnloaded);
   }, [isLoaded]);
   return { loadFolder, getFolderLoadState, folderLoadRevision: revision, folderLoadingEnabled: enabled || hasHandler,
     assertLoadedForChecks, cancelAll, replaceBaseline, getLoadedFolderIds,

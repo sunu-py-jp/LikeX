@@ -21,7 +21,7 @@ ExplorerとExplorerPopupに共通するpropsと公開型の契約です。具体
 | `onSave` | 保存時に `ExplorerSavePayload` を受け取る任意のコールバック。省略すると読み取り専用になります。`void` または保存後の `readonly ExplorerEntry[]` を返します。どちらもPromiseにできます。遅延取得時は `scope: { kind: "partial", loadedFolderIds }` 付きで、`entries` はキャッシュ範囲のみのため `changes` による差分保存が必要です。 |
 | `onRefresh` | 任意の `() => readonly ExplorerEntry[] \| Promise<readonly ExplorerEntry[]>`。アドレスバー直前の更新ボタンから最新一覧を取得します。未指定ならボタンを隠します。初回の自動読込は行わず、読み取り専用でも利用できます。 |
 | `onLoadFolder` | `ExplorerFolderLoadHandler`。`{ folderId, path }` と `{ signal }` を受け取り、フォルダ直下の完全な `readonly ExplorerEntry[]` またはPromiseを返します。初回表示・移動・ツリー展開で必要分を取得し、既読キャッシュを再利用します。[遅延読み込み](./folder-loading.md) |
-| `folderLoading` | `ExplorerFolderLoadingOptions`。`initialLoadedFolderIds` は初期一覧に直下をすべて含めてあるフォルダIDの配列。省略時はルートも未取得です。指定は初回マウント時に読みます。 |
+| `folderLoading` | `ExplorerFolderLoadingOptions`。`initialLoadedFolderIds` は初期一覧に直下をすべて含めてあるフォルダIDの配列。省略時はルートも未取得です。指定は初回マウント時に読みます。`canRenameAndMoveUnloaded` は、[未取得のまま名前変更・移動できるフォルダ](./folder-loading.md#rename-move-unloaded)に `true` を返す任意の関数で、操作のたびに呼びます。 |
 | `linkedFolders` | `ExplorerLinkedFoldersOptions`。`linked: true` のフォルダの中身を返す `load` と、中身の変更を親アプリが引き受ける任意の `operations`。中身は開いたときに取得し、下書きと保存データには入れません。`onLoadFolder` とは独立しています。[リンクフォルダ](./linked-folders.md) |
 | `onEditRequest` | `ExplorerEditHandler`。最初の有効な変更を適用する直前に親へ許可を求めます。入力欄やダイアログを開くだけでは呼びません。許可後は保存・破棄等までセッションを共有し、未指定なら同期で許可します。 |
 | `getEntryPermissions` | `ExplorerEntryPermissionsResolver`。操作のたびにファイル・フォルダごとの許可を同期的に返します。拒否時のメッセージを指定でき、確認後の反映直前にも再確認します。フォルダへの拒否は配下にも適用し、`appliesTo` で適用する場面を絞れます。拒否される操作はメニューとボタンで無効にして表示するため、表示時にも呼びます。[操作と指定例](./entry-permissions.md) |

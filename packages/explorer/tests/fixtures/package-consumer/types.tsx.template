@@ -278,7 +278,8 @@ const popup = <ExplorerPopup {...valid} initialSelectedIds={[]} onSelectionChang
 const submitSearch = <Explorer initialEntries={entries} search={{ trigger: "submit" }} onSearchRequest={synchronousSearch} />;
 const richSearchView = <Explorer initialEntries={entries} search={{ trigger: "submit", resultDetailsHeight: 112 }} onSearchRequest={richSearch} renderSearchResult={renderSearchResult} />;
 const streamingSearchView = <Explorer initialEntries={entries} onSearchRequest={streamingSearch} renderSearchResult={renderSearchResult} />;
-const folderLoading = { initialLoadedFolderIds: ["cached"] } satisfies ExplorerFolderLoadingOptions;
+const folderLoading = { initialLoadedFolderIds: ["cached"],
+  canRenameAndMoveUnloaded: folder => folder.id === "cached" && folder.path.length > 0 } satisfies ExplorerFolderLoadingOptions;
 const onLoadFolder: ExplorerFolderLoadHandler = async ({ folderId, path }, { signal }) => {
   signal.throwIfAborted();
   const currentPath: string = path;
