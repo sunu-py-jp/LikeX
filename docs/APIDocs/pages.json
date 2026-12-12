@@ -1008,6 +1008,61 @@
     ]
   },
   {
+    "id": "explorer/details",
+    "title": "詳細パネルのカスタマイズ",
+    "component": "explorer",
+    "section": "表示と操作設定",
+    "output": "explorer/details/index.html",
+    "sources": [
+      "packages/explorer/src/docs/details.md"
+    ],
+    "keywords": [
+      "renderDetailsMedia",
+      "getDetailsProperties",
+      "renderDetails",
+      "ExplorerDetailsMediaRenderer",
+      "ExplorerDetailsMediaContext",
+      "ExplorerDetailsPropertyProvider",
+      "ExplorerDetailsPropertyContext",
+      "ExplorerDetailsProperty",
+      "ExplorerDetailsPropertyId",
+      "ExplorerDetailsRenderer",
+      "ExplorerDetailsRenderContext",
+      "ExplorerDetailsAction",
+      "defaultPreview",
+      "詳細パネル",
+      "詳細を表示",
+      "更新者"
+    ],
+    "headings": [
+      {
+        "id": "標準の表示",
+        "title": "標準の表示",
+        "depth": 2
+      },
+      {
+        "id": "上部の表示",
+        "title": "上部の表示",
+        "depth": 2
+      },
+      {
+        "id": "項目",
+        "title": "項目",
+        "depth": 2
+      },
+      {
+        "id": "中身全体の差し替え",
+        "title": "中身全体の差し替え",
+        "depth": 2
+      },
+      {
+        "id": "ほかの設定との関係",
+        "title": "ほかの設定との関係",
+        "depth": 2
+      }
+    ]
+  },
+  {
     "id": "explorer/picker",
     "title": "ファイル・フォルダの選択",
     "component": "explorer",

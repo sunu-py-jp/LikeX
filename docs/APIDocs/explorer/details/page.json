@@ -1,0 +1,25 @@
+{
+  "title": "詳細パネルのカスタマイズ",
+  "summary": "詳細パネルの上部に拡張子ごとの独自の表示を置き、項目を追加・非表示・並べ替えし、必要なら中身全体を差し替えます。",
+  "source": "packages/explorer/src/docs/details.md",
+  "order": 103,
+  "keywords": [
+    "renderDetailsMedia",
+    "getDetailsProperties",
+    "renderDetails",
+    "ExplorerDetailsMediaRenderer",
+    "ExplorerDetailsMediaContext",
+    "ExplorerDetailsPropertyProvider",
+    "ExplorerDetailsPropertyContext",
+    "ExplorerDetailsProperty",
+    "ExplorerDetailsPropertyId",
+    "ExplorerDetailsRenderer",
+    "ExplorerDetailsRenderContext",
+    "ExplorerDetailsAction",
+    "defaultPreview",
+    "詳細パネル",
+    "詳細を表示",
+    "更新者"
+  ],
+  "section": "表示と操作設定"
+}

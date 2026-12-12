@@ -47,6 +47,9 @@ ExplorerとExplorerPopupに共通するpropsと公開型の契約です。具体
 | `onEvent` | `ExplorerEventHandler`。ローカル操作・選択・移動・表示状態・保存等を親へ通知します。通知の戻り値や例外は操作の成否を変えません。 |
 | `onSelectionChange` | 任意の `(items: readonly ExplorerItemInfo[]) => void`。メイン領域の初期選択と、その後の選択ID・項目情報の変化を通知します。無選択・選択解除は `[]`。子・孫ウィンドウの選択は `onEvent` で観測します。[選択の通知](./events.md#selection-change) |
 | `renderIcon` | `ExplorerIconRenderer`。項目情報・描画箇所・選択状態等から独自アイコンを返します。`null` / `undefined` は既定表示、`false` は枠だけを残します。 |
+| `renderDetailsMedia` | `ExplorerDetailsMediaRenderer`。詳細パネルの上部に、拡張子などで選んだ独自の部品を表示します。`defaultIcon` と、返した時だけ読み込む内蔵プレビュー `defaultPreview` を受け取ります。`null` / `undefined` は既定のアイコン、`false` は上部を隠します。[使い方](./details.md#上部の表示) |
+| `getDetailsProperties` | `ExplorerDetailsPropertyProvider`。詳細パネルの項目を、標準の項目（`defaultProperties`）を基に追加・非表示・並べ替えして返します。項目は `{ id, label, value }` です。[使い方](./details.md#項目) |
+| `renderDetails` | `ExplorerDetailsRenderer`。詳細パネルの中身全体を差し替えます。パネルの枠・閉じるボタン・読み上げ用のタイトルは残ります。標準の部品と、プレビュー・ダウンロードの操作（`actions`）を受け取ります。[使い方](./details.md#中身全体の差し替え) |
 | `processingEntryIds` | 任意の `readonly string[]`。親の処理中項目と祖先フォルダにインジケーターを表示します。マウント後の変更に追従し、保存・未保存判定や操作の可否には影響しません。[使い方](./appearance.md#processing-entries) |
 | `title` | 任意の `string`。`title="資料管理"` のようにタブバー右上の表示名を指定します。前後の空白を除去し、省略・空文字・空白のみなら非表示です。 |
 | `footerMessage` | 任意の `ReactNode`。件数・選択状況・エラー等の下に、全幅の独立した行で補足メッセージを表示します。文字列とJSXを渡せ、propの更新に追従します。省略・`null`・`undefined`・`false`・空文字では非表示です。読み取り専用でも利用できます。[装飾と動的な更新](./appearance.md#footer-message) |

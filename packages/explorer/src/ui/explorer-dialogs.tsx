@@ -7,7 +7,6 @@ import {
   Check,
   Folder,
   FolderInput,
-  FolderOpen,
   HardDrive,
   Loader2,
   Trash2,
@@ -25,9 +24,9 @@ import {
   formatSize,
   getEntryPath,
   selectionRoots,
-  formatEntryDate,
 } from "../model/entries";
 import { ExplorerPreviewContent } from "./explorer-preview-content";
+import { ExplorerDetailsPanel } from "./explorer-details";
 import { getContainingLinkId, getEntryIndex } from "../model/entry-index";
 import { getExplorerLinkedSelection } from "../model/linked-folders";
 import { isComposingKeyEvent, shortcutLabel } from "../model/keyboard";
@@ -190,9 +189,7 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
     selected,
     details,
     setDetailId,
-    openEntry,
     download,
-    externalDownload,
     preview,
     setPreviewId,
     readFile,
@@ -205,9 +202,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
     selectionOptions,
     readOnly,
     canRefresh,
-    fileActivationEnabled,
     currentLinkId,
-  } = useExplorerFields("currentLinkId", "rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "openEntry", "download", "externalDownload", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh", "fileActivationEnabled");
+  } = useExplorerFields("currentLinkId", "rootLabel", "modal", "setModal", "busy", "saving", "name", "setName", "nameInput", "modalError", "title", "submitModal", "destination", "setDestination", "entries", "selected", "details", "setDetailId", "download", "preview", "setPreviewId", "readFile", "renderPreview", "resolvePreviewSource", "previewOptions", "getProcessingLabel", "processingEntryIds", "features", "selectionOptions", "readOnly", "canRefresh");
   const entryIndex = getEntryIndex(entries);
   // Entries stay on their side: those shown inside a link go to a folder of that link, the listing's to the listing.
   const selectionLinkId = useMemo(() => {
@@ -231,17 +227,8 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
       // A deleted folder takes the links below it out of the listing as well.
       removesLinks: deleted.some(entry => entry && subtreeEntries(entries, entry.id).some(item => item.linked)) };
   }, [entries, entryIndex, modal]);
-  const detailsSize = useMemo(() => details?.kind === "folder"
-    ? subtreeEntries(entries, details.id).reduce((sum, entry) => sum + entry.size, 0)
-    : details?.size ?? 0, [entries, details]);
-  const detailsId = details?.id, previewId = preview?.id;
-  const detailsTarget = useMemo(() => detailsId === undefined ? undefined : [detailsId], [detailsId]);
+  const previewId = preview?.id;
   const previewTarget = useMemo(() => previewId === undefined ? undefined : [previewId], [previewId]);
-  // Opening a file from its details is refused only where it opens the preview.
-  const refusedForDetails = useExplorerOperationDenials({
-    download: features.download ? detailsTarget : undefined,
-    preview: details?.kind === "file" && features.preview && !fileActivationEnabled ? detailsTarget : undefined,
-  });
   const refusedPreviewDownload = useExplorerOperationDenials({ download: features.download ? previewTarget : undefined }).download;
   const nameId = useId();
   const isCreation = modal?.type === "create" || modal?.type === "createFile";
@@ -584,87 +571,10 @@ export const ExplorerDialogs = memo(function ExplorerDialogs() {
         }}
       >
         <DialogSurface
-          className={`lxe:absolute lxe:inset-y-0 lxe:right-0 lxe:flex lxe:w-[380px] lxe:max-w-[95%] lxe:flex-col lxe:gap-3.5 lxe:overflow-y-auto lxe:border-l lxe:p-[25px] ${surfaceClass}`}
+          aria-describedby={undefined}
+          className={`lxe:absolute lxe:inset-y-0 lxe:right-0 lxe:flex lxe:w-[380px] lxe:max-w-[95%] lxe:flex-col lxe:overflow-y-auto lxe:border-l lxe:px-[25px] lxe:pt-3 lxe:pb-[25px] ${surfaceClass}`}
         >
-          <header>
-            <Dialog.Title className={`${titleClass} lxe:text-[17px]`}>
-              ファイルの詳細
-            </Dialog.Title>
-            <Dialog.Description className={`${descriptionClass} lxe:text-xs`}>
-              選択した項目の情報
-            </Dialog.Description>
-          </header>
-          {details && (
-            <div className="lxe:min-h-0 lxe:overflow-auto lxe:py-[5px]">
-              <div className="lxe:mt-1 lxe:mb-[22px] lxe:grid lxe:h-[170px] lxe:place-items-center lxe:rounded-xl lxe:border lxe:border-[var(--explorer-border)] lxe:bg-[var(--explorer-panel)]">
-                <FileIcon
-                  entry={details}
-                  location="details"
-                  selected={selected.includes(details.id)}
-                  large
-                  className="lxe:size-[58px]"
-                />
-              </div>
-              <h2 className="lxe:mb-[5px] lxe:text-lg lxe:leading-relaxed lxe:font-medium lxe:wrap-anywhere">
-                {details.name}
-              </h2>
-              <dl className="lxe:my-[27px]">
-                {[
-                  [
-                    "保存場所",
-                    rootLabel + " / " +
-                      getEntryPath(entries, details.parent)
-                        .map((entry) => entry.name)
-                        .join(" / "),
-                  ],
-                  [
-                    "サイズ",
-                    formatSize(detailsSize),
-                  ],
-                  ["作成日時", formatEntryDate(details.createdAt)],
-                  ["更新日時", formatEntryDate(details.updatedAt)],
-                  ...(features.favorites
-                    ? [["お気に入り", details.favorite ? "登録済み" : "未登録"]]
-                    : []),
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="lxe:grid lxe:grid-cols-[80px_1fr] lxe:gap-3 lxe:border-b lxe:border-[var(--explorer-border)] lxe:py-3 lxe:text-xs lxe:leading-[1.8]"
-                  >
-                    <dt className="lxe:text-[var(--explorer-muted)]">{label}</dt>
-                    <dd className="lxe:wrap-anywhere">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {(details.kind === "folder" || features.preview) && (
-                <button
-                  type="button"
-                  className={`${primaryClass} lxe:mb-2.5 lxe:w-full`}
-                  disabled={!!refusedForDetails.preview}
-                  title={refusedForDetails.preview}
-                  onClick={() => {
-                    setDetailId(null);
-                    openEntry(details);
-                  }}
-                >
-                  <FolderOpen size={16} aria-hidden="true" />
-                  {details.kind === "folder" ? "フォルダを開く" : "プレビュー"}
-                </button>
-              )}
-              {features.download && (
-                <button
-                  type="button"
-                  className={`${buttonClass} lxe:mb-2.5 lxe:w-full`}
-                  disabled={!!refusedForDetails.download}
-                  title={refusedForDetails.download}
-                  onClick={() => void download(details)}
-                >
-                  <ArrowDownToLine size={16} aria-hidden="true" />
-                  {details.kind === "folder" && !externalDownload ? "ZIPでダウンロード" : "ダウンロード"}
-                </button>
-              )}
-            </div>
-          )}
+          {details && <ExplorerDetailsPanel entry={details} />}
         </DialogSurface>
       </Dialog.Root>
 

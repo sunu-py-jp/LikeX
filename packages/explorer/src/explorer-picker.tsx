@@ -56,6 +56,7 @@ function PickerSession({ ref, kind = "file", multiple = false, initialSelectedId
     ref: undefined, readOnly: true, onSave: undefined, onEditRequest: undefined,
     // Host commands and host drops belong to the editable Explorer; a JavaScript caller cannot bring them in.
     getHeaderItems: undefined, getAddItems: undefined, externalDrop: undefined,
+    renderDetailsMedia: undefined, getDetailsProperties: undefined, renderDetails: undefined,
     selectedFileMode: "select", warnOnUnsavedChanges: false,
     selection: { mode: multiple ? "multiple" : "single", kind },
     features: { ...explorerProps.features, tabs: false, detachTabs: false, preview: false, download: false, details: false },

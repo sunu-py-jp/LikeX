@@ -95,7 +95,7 @@ const explorerOptions = {
 | `rename` | ファイル・フォルダの名前変更の全体設定。既定 `true`。`false` は種類別の設定より優先します。 |
 | `renameFiles` / `renameFolders` | ファイル / フォルダの名前変更。既定は両方 `true`。`rename` も有効な場合に使えます。 |
 | `delete` | 削除 |
-| `preview` / `download` / `details` | ファイルプレビュー / ファイル・フォルダZIPのダウンロード / 詳細情報 |
+| `preview` / `download` / `details` | ファイルプレビュー / ファイル・フォルダZIPのダウンロード / [詳細パネル](./details.md) |
 | `search` / `sort` | 内蔵・外部検索 / 並べ替え。外部検索中は返却順を保つため並べ替えUIを隠します。 |
 | `tabs` / `pathInput` | 複数タブ / パスの文字入力。パス入力を隠してもパンくずによる移動は使えます。 |
 | `mouseNavigation` | マウスのサイドボタンで現在のタブのフォルダ履歴を戻る・進む操作。既定 `true`。その方向に履歴がなければブラウザー標準の動作を維持します。 |

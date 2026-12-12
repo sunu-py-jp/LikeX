@@ -16,6 +16,18 @@ type PreviewContentProps = Pick<ExplorerProps,
   previewOptions?: ExplorerProps["preview"];
 };
 
+/** The host's label for a file being processed; a failing label is reported, not thrown. */
+export function previewProcessingLabel(entries: readonly ExplorerEntry[], id: string, processing: boolean,
+  getProcessingLabel: ExplorerProps["getProcessingLabel"]): string | undefined {
+  if (!processing || !getProcessingLabel) return undefined;
+  try {
+    const labelRequest = createPreviewRequest(entries, id);
+    return labelRequest ? getProcessingLabel(labelRequest) : undefined;
+  } catch {
+    return "処理状況を確認できません";
+  }
+}
+
 /** Create the built-in element lazily: an override never mounts its loader. */
 export function ExplorerPreviewContent({ entries, entry, processing, allowDownload,
   readFile, renderPreview, resolvePreviewSource, getProcessingLabel, previewOptions,
@@ -29,15 +41,7 @@ export function ExplorerPreviewContent({ entries, entry, processing, allowDownlo
     return copy ? Object.freeze(copy) : null;
   }, [entries, entry.id]);
   if (!request || !defaultRequest) return null;
-  let processingLabel: string | undefined;
-  if (processing && getProcessingLabel) {
-    try {
-      const labelRequest = createPreviewRequest(entries, entry.id);
-      if (labelRequest) processingLabel = getProcessingLabel(labelRequest);
-    } catch {
-      processingLabel = "処理状況を確認できません";
-    }
-  }
+  const processingLabel = previewProcessingLabel(entries, entry.id, processing, getProcessingLabel);
   const defaultPreview = <FilePreview entry={defaultRequest} request={defaultRequest}
     readFile={readFile} allowDownload={allowDownload} resolvePreviewSource={resolvePreviewSource}
     processing={processing} processingLabel={processingLabel} previewOptions={previewOptions} />;

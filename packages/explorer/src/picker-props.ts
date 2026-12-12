@@ -18,6 +18,7 @@ export type ExplorerPickerHandle = Pick<ExplorerNavigationHandle,
 export type ExplorerPickerProps = Omit<ExplorerProps,
   "ref" | "onSave" | "onEditRequest" | "readOnly" | "selection" |
   "selectedFileMode" | "warnOnUnsavedChanges" | "getContextMenuItems" | "getHeaderItems" | "getAddItems" | "externalDrop" |
+  "renderDetailsMedia" | "getDetailsProperties" | "renderDetails" |
   "contextMenuExecutionMode" | "onDownloadRequest" | "onPreviewRequest" | "onSelectionChange" | "linkedFolders"> & {
   ref?: Ref<ExplorerPickerHandle>;
   kind?: ExplorerPickerKind;

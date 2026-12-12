@@ -11,17 +11,19 @@ import { fileExtension } from "../model/text";
 import { ExplorerPreviewError } from "./explorer-preview-error";
 
 const unavailableClass =
-  "lxe:flex lxe:h-[290px] lxe:flex-col lxe:items-center lxe:justify-center lxe:gap-[15px] lxe:rounded-lg lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:text-[var(--explorer-muted,#8798ae)]";
+  "lxe:flex lxe:flex-col lxe:items-center lxe:justify-center lxe:gap-[15px] lxe:rounded-lg lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:text-[var(--explorer-muted,#8798ae)]";
 
 function Unavailable({
   children,
   allowDownload,
+  compact,
 }: {
   children?: React.ReactNode;
   allowDownload: boolean;
+  compact: boolean;
 }) {
   return (
-    <div className={unavailableClass}>
+    <div className={`${unavailableClass} ${compact ? "lxe:h-[170px]" : "lxe:h-[290px]"}`}>
       <FileText aria-hidden="true" size={40} />
       <h3 className="lxe:mt-[3px] lxe:text-[15px] lxe:font-medium lxe:text-[var(--explorer-foreground,#344c6e)]">
         {allowDownload ? "ダウンロードして開く" : "プレビューできません"}
@@ -41,10 +43,13 @@ export default function FilePreview({
   allowDownload = true,
   processing = false,
   processingLabel = "処理中…",
+  compact = false,
   ...sourceProps
 }: PreviewSourceProps & {
   allowDownload?: boolean;
   processingLabel?: string;
+  /** Sized for the details panel instead of the preview dialog. */
+  compact?: boolean;
 }) {
   const current = usePreviewSource({ entry, processing, ...sourceProps });
   const extension = fileExtension(entry.name);
@@ -53,10 +58,10 @@ export default function FilePreview({
   const rows = useMemo(() => text !== undefined && (extension === "csv" || extension === "tsv")
     ? parseDelimited(text, extension === "tsv" ? "\t" : ",") : null, [text, extension]);
   const body = () => {
-    if (current.status === "unsupported") return <Unavailable allowDownload={allowDownload} />;
+    if (current.status === "unsupported") return <Unavailable allowDownload={allowDownload} compact={compact} />;
     if (current.status === "tooLarge") {
       return (
-        <Unavailable allowDownload={allowDownload}>
+        <Unavailable allowDownload={allowDownload} compact={compact}>
           {allowDownload
             ? "1 MBを超えるテキストはダウンロードして確認できます。"
             : "1 MBを超えるテキストはプレビューできません。"}
@@ -65,7 +70,7 @@ export default function FilePreview({
     }
     if (current.status === "error")
       return (
-        <div className={unavailableClass}>
+        <div className={`${unavailableClass} ${compact ? "lxe:h-[170px]" : "lxe:h-[290px]"}`}>
           <ExplorerPreviewError error={current.error} message={current.isMediaError && allowDownload
             ? "このファイルを表示できませんでした。ダウンロードして確認できます。"
             : "プレビューを表示できませんでした。"} />
@@ -74,7 +79,7 @@ export default function FilePreview({
     if (current.status === "loading" || current.status === "pending") {
       return (
         <div
-          className="lxe:flex lxe:h-[260px] lxe:items-center lxe:justify-center lxe:gap-3 lxe:rounded-lg lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:text-sm lxe:text-[var(--explorer-muted,#8798ae)]"
+          className={`lxe:flex ${compact ? "lxe:h-[170px]" : "lxe:h-[260px]"} lxe:items-center lxe:justify-center lxe:gap-3 lxe:rounded-lg lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:text-sm lxe:text-[var(--explorer-muted,#8798ae)]`}
           role="status"
         >
           <Loader2 className="lxe:animate-spin" aria-hidden="true" />
@@ -87,7 +92,7 @@ export default function FilePreview({
     if (current.url) {
       if (mode === "image")
         return (
-          <div className="lxe:relative lxe:flex lxe:h-[52dvh] lxe:shrink lxe:items-center lxe:justify-center lxe:rounded-lg lxe:bg-[repeating-conic-gradient(var(--explorer-border,#edf1f7)_0%_25%,var(--explorer-panel,#f8fafc)_0%_50%)] lxe:bg-size-[20px_20px] lxe:p-5">
+          <div className={`lxe:relative lxe:flex ${compact ? "lxe:h-[240px] lxe:p-3" : "lxe:h-[52dvh] lxe:p-5"} lxe:shrink lxe:items-center lxe:justify-center lxe:rounded-lg lxe:bg-[repeating-conic-gradient(var(--explorer-border,#edf1f7)_0%_25%,var(--explorer-panel,#f8fafc)_0%_50%)] lxe:bg-size-[20px_20px]`}>
           <img
             key={current.mediaKey}
               src={current.url}
@@ -104,7 +109,7 @@ export default function FilePreview({
           key={current.mediaKey}
             src={allowDownload ? current.url : `${current.url}${current.url.includes("#") ? "&" : "#"}toolbar=0`}
             title={entry.name}
-            className="lxe:h-[60dvh] lxe:w-full lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e7ecf4)]"
+            className={`${compact ? "lxe:h-[440px]" : "lxe:h-[60dvh]"} lxe:w-full lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e7ecf4)]`}
             sandbox={sourceProps.previewOptions?.pdfSandbox === false ? undefined : sourceProps.previewOptions?.pdfSandbox ?? ""}
             onError={mediaError}
           />
@@ -117,7 +122,7 @@ export default function FilePreview({
             controlsList={allowDownload ? undefined : "nodownload"}
             src={current.url}
             crossOrigin={current.crossOrigin}
-            className="lxe:h-[54dvh] lxe:w-full lxe:rounded-lg lxe:bg-[#172438]"
+            className={`${compact ? "lxe:h-[200px]" : "lxe:h-[54dvh]"} lxe:w-full lxe:rounded-lg lxe:bg-[#172438]`}
             aria-label={entry.name}
             onError={mediaError}
           />
@@ -126,7 +131,7 @@ export default function FilePreview({
 
     if (rows) {
       return (
-        <div className="lxe:min-h-[220px] lxe:max-h-[55dvh] lxe:overflow-auto lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e5ecf4)]">
+        <div className={`${compact ? "lxe:min-h-[170px] lxe:max-h-[320px]" : "lxe:min-h-[220px] lxe:max-h-[55dvh]"} lxe:overflow-auto lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e5ecf4)]`}>
           <table
             className="lxe:w-full lxe:border-collapse lxe:text-left lxe:text-xs"
             aria-label={`${entry.name}のプレビュー`}
@@ -167,7 +172,7 @@ export default function FilePreview({
     }
     return (
       <pre
-        className={`lxe:m-0 lxe:min-h-[280px] lxe:max-h-[58dvh] lxe:overflow-auto lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e5ebf4)] lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:px-[27px] lxe:py-6 lxe:text-sm lxe:text-[var(--explorer-foreground,#506480)] lxe:[tab-size:2] ${extension === "md" ? "lxe:[font-family:inherit] lxe:leading-[2.05] lxe:whitespace-pre-wrap" : "lxe:[font-family:ui-monospace,SFMono-Regular,Consolas,monospace] lxe:leading-[1.95]"}`}
+        className={`lxe:m-0 ${compact ? "lxe:min-h-[170px] lxe:max-h-[320px] lxe:px-4 lxe:py-3 lxe:text-xs lxe:whitespace-pre-wrap lxe:wrap-anywhere" : "lxe:min-h-[280px] lxe:max-h-[58dvh] lxe:px-[27px] lxe:py-6 lxe:text-sm"} lxe:overflow-auto lxe:rounded-lg lxe:border lxe:border-[var(--explorer-border,#e5ebf4)] lxe:bg-[var(--explorer-panel,#f7f9fc)] lxe:text-[var(--explorer-foreground,#506480)] lxe:[tab-size:2] ${extension === "md" ? "lxe:[font-family:inherit] lxe:leading-[2.05] lxe:whitespace-pre-wrap" : "lxe:[font-family:ui-monospace,SFMono-Regular,Consolas,monospace] lxe:leading-[1.95]"}`}
       >
         {current.text}
       </pre>

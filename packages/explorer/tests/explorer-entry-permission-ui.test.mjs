@@ -274,15 +274,18 @@ const dialogButton = (view, name) => view.root.findAll(node => node.type === 'bu
 
 test('the details panel disables the preview and download the host refuses', async t => {
   const view = await mount(t);
+  // The panel's actions are icon buttons beside the name, named for readers and tooltips.
+  const action = name => view.root.findAll(node => node.props['data-explorer-details-header'] !== undefined)[0]
+    .findAll(node => node.type === 'button' && node.props['aria-label'] === name)[0];
   await change(() => view.current.setDetailId('locked'));
-  assert.equal(dialogButton(view, 'プレビュー').props.disabled, true);
-  assert.equal(dialogButton(view, 'プレビュー').props.title, '「Locked.txt」のプレビューは許可されていません');
-  assert.equal(dialogButton(view, 'ダウンロード').props.disabled, true);
+  assert.equal(action('プレビュー').props.disabled, true);
+  assert.equal(action('プレビュー').props.title, '「Locked.txt」のプレビューは許可されていません');
+  assert.equal(action('ダウンロード').props.disabled, true);
   await change(() => view.current.setDetailId('file'));
-  assert.equal(dialogButton(view, 'プレビュー').props.disabled, false);
-  assert.equal(dialogButton(view, 'ダウンロード').props.disabled, false);
+  assert.equal(action('プレビュー').props.disabled, false);
+  assert.equal(action('ダウンロード').props.disabled, false);
   await change(() => view.current.setDetailId('fixed'));
-  assert.equal(dialogButton(view, 'フォルダを開く').props.disabled, false, 'opening a folder is navigation');
+  assert.equal(action('フォルダを開く').props.disabled, false, 'opening a folder is navigation');
 });
 
 test('an open preview does not offer a download the host refuses', async t => {

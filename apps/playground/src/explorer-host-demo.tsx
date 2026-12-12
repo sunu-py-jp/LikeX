@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloudDownload, Download, Eraser, FileText, FolderSymlink, Presentation, Share2, Sheet } from "lucide-react";
 import Explorer, {
-  type ExplorerAddItemProvider, type ExplorerContextMenuItem, type ExplorerContextMenuProvider, type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
+  type ExplorerAddItemProvider, type ExplorerContextMenuItem, type ExplorerContextMenuProvider, type ExplorerDetailsMediaRenderer, type ExplorerDetailsPropertyProvider,
+  type ExplorerEntry, type ExplorerEventHandler, type ExplorerExternalDropOptions,
   type ExplorerHandle, type ExplorerHeaderItemProvider, type ExplorerItemInfo, type ExplorerLinkedFoldersOptions, type ExplorerSaveHandler,
 } from "@likex/explorer";
 import { createLinkedFolderSource, linkedLibraries, type LinkedLibrary } from "./demo/linked-folder-source";
@@ -54,9 +55,20 @@ function createWorkspace() {
     // A link is one folder of the listing. What is inside it is never listed here: the Explorer asks for it when it is opened.
     { ...folder("link-sales", linkedLibraries.sales), linked: true, attributes: { provider: "sharepoint", library: "sales" } },
     { id: "file-readme", parent: "root", name: "はじめに.txt", kind: "file", size: files.get("body-readme")!.size, mime: "text/plain",
-      createdAt: at, updatedAt: at, favorite: 0, source: { kind: "existing", id: "body-readme" } }];
+      createdAt: at, updatedAt: at, favorite: 0, source: { kind: "existing", id: "body-readme" }, attributes: { updatedBy: "山田" } }];
   return { entries, files };
 }
+/** What the host knows about a document of an external service, shown at the top of the details panel. */
+function ExternalDocumentCard({ provider, title, fetched }: { provider: Provider; title: string; fetched: boolean }) {
+  const { Icon, label, format } = providers[provider];
+  return <div className="host-demo-document-card">
+    <Icon aria-hidden="true" />
+    <strong>{title}</strong>
+    <span>外部サービスの{label}</span>
+    <small>{fetched ? `${format}形式で取得済みです` : `保存すると${format}形式で取得します`}</small>
+  </div>;
+}
+
 const wait = (milliseconds: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(resolve, milliseconds);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("中止しました", "AbortError")); }, { once: true });
@@ -186,7 +198,22 @@ export default function ExplorerHostDemo() {
     }];
   }, [choose, connected]);
 
-  // ---- 4. Drops from this page's own elements ----
+  // ---- 4. The details panel: what is shown on top, and the rows below ----
+  const renderDetailsMedia = useCallback<ExplorerDetailsMediaRenderer>(({ entry, defaultPreview }) => {
+    // A document of an external service is described by the host; text shows what it holds; the rest keeps its icon.
+    const provider = entry.attributes?.provider;
+    if (typeof provider === "string" && Object.hasOwn(providers, provider))
+      return <ExternalDocumentCard provider={provider as Provider} title={String(entry.attributes?.title ?? entry.name)} fetched={entry.attributes?.fetched === true} />;
+    return ["txt", "md", "csv"].includes(entry.extension) ? defaultPreview : null;
+  }, []);
+  const getDetailsProperties = useCallback<ExplorerDetailsPropertyProvider>(({ entry, defaultProperties }) => {
+    const updatedBy = entry.attributes?.updatedBy;
+    const rows = defaultProperties.flatMap(row => row.id !== "updatedAt" ? [row]
+      : [row, { id: "updatedBy", label: "更新者", value: typeof updatedBy === "string" ? updatedBy : "—" }]);
+    return entry.linked ? [...rows, { id: "link", label: "リンク先", value: "SharePoint" }] : rows;
+  }, []);
+
+  // ---- 5. Drops from this page's own elements ----
   const [externalDrop] = useState<ExplorerExternalDropOptions>(() => ({
     types: [ATTACHMENT],
     async onDrop(context, { signal }) {
@@ -249,6 +276,7 @@ export default function ExplorerHostDemo() {
     <div className="host-demo-workspace">
       <main className="host-demo-main"><Explorer ref={explorerRef} initialEntries={initial.entries} onSave={save} readFile={readFile}
         linkedFolders={linkedFolders} getHeaderItems={getHeaderItems} getContextMenuItems={getContextMenuItems} getAddItems={getAddItems} externalDrop={externalDrop} onEvent={onEvent}
+        renderDetailsMedia={renderDetailsMedia} getDetailsProperties={getDetailsProperties}
         upload={{ allowedExtensions: [".txt", ".md", ".csv", ".xlsx", ".docx", ".pptx"] }}
         features={{ favorites: false }} view={{ defaultMode: "details" }} rootLabel="案件ファイル" colorMode="light"
         aria-label="親アプリの機能を組み込んだエクスプローラー" /></main>
@@ -261,6 +289,7 @@ export default function ExplorerHostDemo() {
           <li>ヘッダーの「共有」は1件選択すると押せます。「書き出し」は一覧に開きます。</li>
           <li>一覧の空白を右クリックし、「スプレッドシートを追加」を選びます。</li>
           <li>「保存」を押すと、追加した項目の属性が親へ渡り、本体を取得した扱いになります。</li>
+          <li>項目を右クリックし「詳細を表示」を選ぶと、テキストは中身、追加した文書は親アプリの表示になり、「更新者」の項目が並びます。</li>
         </ol></section>
         <section><h2>外部サービスから追加</h2>
           <p>ヘッダーの「ファイルを追加」、一覧の空白の右クリック、空のフォルダ（「案件」など）の「追加」に、同じ項目が並びます。連携するまで項目は無効で、右端の「連携」だけ押せます。</p>

@@ -471,8 +471,8 @@ SOFTWARE.
   .lxe\:my-1:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-block: var(--lxe-spacing);
   }
-  .lxe\:my-\[27px\]:where([data-likex-explorer], [data-likex-explorer] *) {
-    margin-block: 27px;
+  .lxe\:my-3:where([data-likex-explorer], [data-likex-explorer] *) {
+    margin-block: calc(var(--lxe-spacing) * 3);
   }
   .lxe\:mt-0\.5:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-top: calc(var(--lxe-spacing) * 0.5);
@@ -504,20 +504,14 @@ SOFTWARE.
   .lxe\:mb-2:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-bottom: calc(var(--lxe-spacing) * 2);
   }
-  .lxe\:mb-2\.5:where([data-likex-explorer], [data-likex-explorer] *) {
-    margin-bottom: calc(var(--lxe-spacing) * 2.5);
-  }
   .lxe\:mb-3:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-bottom: calc(var(--lxe-spacing) * 3);
   }
   .lxe\:mb-3\.5:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-bottom: calc(var(--lxe-spacing) * 3.5);
   }
-  .lxe\:mb-\[5px\]:where([data-likex-explorer], [data-likex-explorer] *) {
-    margin-bottom: 5px;
-  }
-  .lxe\:mb-\[22px\]:where([data-likex-explorer], [data-likex-explorer] *) {
-    margin-bottom: 22px;
+  .lxe\:mb-4:where([data-likex-explorer], [data-likex-explorer] *) {
+    margin-bottom: calc(var(--lxe-spacing) * 4);
   }
   .lxe\:ml-2:where([data-likex-explorer], [data-likex-explorer] *) {
     margin-left: calc(var(--lxe-spacing) * 2);
@@ -659,11 +653,20 @@ SOFTWARE.
   .lxe\:h-\[170px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     height: 170px;
   }
+  .lxe\:h-\[200px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    height: 200px;
+  }
+  .lxe\:h-\[240px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    height: 240px;
+  }
   .lxe\:h-\[260px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     height: 260px;
   }
   .lxe\:h-\[290px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     height: 290px;
+  }
+  .lxe\:h-\[440px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    height: 440px;
   }
   .lxe\:h-\[min\(760px\,90dvh\)\]:where([data-likex-explorer], [data-likex-explorer] *) {
     height: min(760px, 90dvh);
@@ -685,6 +688,9 @@ SOFTWARE.
   }
   .lxe\:max-h-\[310px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     max-height: 310px;
+  }
+  .lxe\:max-h-\[320px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    max-height: 320px;
   }
   .lxe\:max-h-\[calc\(100\%-2rem\)\]:where([data-likex-explorer], [data-likex-explorer] *) {
     max-height: calc(100% - 2rem);
@@ -736,6 +742,9 @@ SOFTWARE.
   }
   .lxe\:min-h-\[72px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     min-height: 72px;
+  }
+  .lxe\:min-h-\[170px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    min-height: 170px;
   }
   .lxe\:min-h-\[220px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     min-height: 220px;
@@ -1011,9 +1020,6 @@ SOFTWARE.
   .lxe\:gap-3:where([data-likex-explorer], [data-likex-explorer] *) {
     gap: calc(var(--lxe-spacing) * 3);
   }
-  .lxe\:gap-3\.5:where([data-likex-explorer], [data-likex-explorer] *) {
-    gap: calc(var(--lxe-spacing) * 3.5);
-  }
   .lxe\:gap-4:where([data-likex-explorer], [data-likex-explorer] *) {
     gap: calc(var(--lxe-spacing) * 4);
   }
@@ -1271,9 +1277,6 @@ SOFTWARE.
   .lxe\:p-\[23px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     padding: 23px;
   }
-  .lxe\:p-\[25px\]:where([data-likex-explorer], [data-likex-explorer] *) {
-    padding: 25px;
-  }
   .lxe\:p-px:where([data-likex-explorer], [data-likex-explorer] *) {
     padding: 1px;
   }
@@ -1294,6 +1297,9 @@ SOFTWARE.
   }
   .lxe\:px-4:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-inline: calc(var(--lxe-spacing) * 4);
+  }
+  .lxe\:px-\[25px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    padding-inline: 25px;
   }
   .lxe\:px-\[27px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-inline: 27px;
@@ -1325,9 +1331,6 @@ SOFTWARE.
   .lxe\:py-\[3px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-block: 3px;
   }
-  .lxe\:py-\[5px\]:where([data-likex-explorer], [data-likex-explorer] *) {
-    padding-block: 5px;
-  }
   .lxe\:py-\[11px\]:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-block: 11px;
   }
@@ -1343,11 +1346,17 @@ SOFTWARE.
   .lxe\:pt-2:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-top: calc(var(--lxe-spacing) * 2);
   }
+  .lxe\:pt-3:where([data-likex-explorer], [data-likex-explorer] *) {
+    padding-top: calc(var(--lxe-spacing) * 3);
+  }
   .lxe\:pt-4:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-top: calc(var(--lxe-spacing) * 4);
   }
   .lxe\:pt-12:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-top: calc(var(--lxe-spacing) * 12);
+  }
+  .lxe\:pr-1\.5:where([data-likex-explorer], [data-likex-explorer] *) {
+    padding-right: calc(var(--lxe-spacing) * 1.5);
   }
   .lxe\:pr-2:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-right: calc(var(--lxe-spacing) * 2);
@@ -1375,6 +1384,9 @@ SOFTWARE.
   }
   .lxe\:pb-4:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-bottom: calc(var(--lxe-spacing) * 4);
+  }
+  .lxe\:pb-\[25px\]:where([data-likex-explorer], [data-likex-explorer] *) {
+    padding-bottom: 25px;
   }
   .lxe\:pl-1\.5:where([data-likex-explorer], [data-likex-explorer] *) {
     padding-left: calc(var(--lxe-spacing) * 1.5);

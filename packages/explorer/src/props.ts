@@ -47,6 +47,69 @@ export type ExplorerPreviewContext = Readonly<{
  * Null/undefined use defaultPreview; false renders no preview body. */
 export type ExplorerPreviewRenderer = (context: ExplorerPreviewContext) => Exclude<ReactNode, Promise<unknown>>;
 
+/** IDs of the details panel's built-in rows. "favorite" is present only with features.favorites. */
+export type ExplorerDetailsPropertyId = "location" | "size" | "createdAt" | "updatedAt" | "favorite";
+
+export type ExplorerDetailsProperty = Readonly<{
+  /** Unique in the list. The built-in rows use ExplorerDetailsPropertyId. */
+  id: string;
+  label: string;
+  /** Text, a number or an element. Return a component for a value that is loaded later. */
+  value: string | number | ReactElement | null;
+}>;
+
+export type ExplorerDetailsPropertyContext = Readonly<{
+  entry: ExplorerItemInfo;
+  /** The built-in rows, in their order. Filter to hide one, and add your own before or after. */
+  defaultProperties: readonly ExplorerDetailsProperty[];
+}>;
+/** Called while rendering. Return every row to show, in order. */
+export type ExplorerDetailsPropertyProvider = (context: ExplorerDetailsPropertyContext) => readonly ExplorerDetailsProperty[];
+
+export type ExplorerDetailsMediaContext = Readonly<{
+  entry: ExplorerItemInfo;
+  /** The large icon or thumbnail, renderIcon's "details" included. */
+  defaultIcon: ReactElement;
+  /** The built-in preview of a file (image, PDF, text, table, video), sized for the panel. It reads the file only
+   * where it is rendered. Undefined for a folder, and where the preview is turned off or refused. */
+  defaultPreview?: ReactElement;
+  /** Whether the file may be previewed, or the folder opened. */
+  allowPreview: boolean;
+  allowDownload: boolean;
+}>;
+/** Synchronous presentation only. Return a component for hooks or asynchronous UI.
+ * Null/undefined use defaultIcon; false hides the area. */
+export type ExplorerDetailsMediaRenderer = (context: ExplorerDetailsMediaContext) => Exclude<ReactNode, Promise<unknown>>;
+
+export type ExplorerDetailsAction = Readonly<{
+  /** The name of the built-in button, e.g. "プレビュー", "フォルダを開く", "ダウンロード". */
+  label: string;
+  disabled: boolean;
+  /** Why it is disabled, where the host's permissions gave one. */
+  reason?: string;
+  /** Does nothing while disabled. Opening closes the panel. */
+  run(): void;
+}>;
+
+export type ExplorerDetailsRenderContext = Readonly<{
+  entry: ExplorerItemInfo;
+  /** The rows as getDetailsProperties left them. */
+  properties: readonly ExplorerDetailsProperty[];
+  /** Present where the built-in panel shows the button. */
+  actions: Readonly<{ open?: ExplorerDetailsAction; download?: ExplorerDetailsAction }>;
+  close(): void;
+  /** The name with the open and download buttons. */
+  defaultHeader: ReactElement;
+  /** The top area as renderDetailsMedia left it; null where it is hidden. */
+  defaultMedia: ReactElement | null;
+  defaultPropertyList: ReactElement;
+  /** All of the above, as the built-in panel shows them. */
+  defaultContent: ReactElement;
+}>;
+/** Replace what the details panel shows. The panel, its close button and its title for readers stay.
+ * Synchronous presentation only. Null/undefined use defaultContent; false shows nothing. */
+export type ExplorerDetailsRenderer = (context: ExplorerDetailsRenderContext) => Exclude<ReactNode, Promise<unknown>>;
+
 export type ExplorerSearchRenderContext = Readonly<{
   /** Current input, which may not yet be submitted. */
   query: string;
@@ -163,6 +226,12 @@ export type ExplorerProps = ExplorerOptions & Pick<ExplorerDraftOptions, "onSave
   contextMenuExecutionMode?: ContextMenuExecutionMode;
   /** Override file/folder icons. Null/undefined preserve the default icon or thumbnail. */
   renderIcon?: ExplorerIconRenderer;
+  /** Show a component of your own at the top of the details panel, chosen for instance by extension. */
+  renderDetailsMedia?: ExplorerDetailsMediaRenderer;
+  /** Add, hide and order the rows of the details panel. */
+  getDetailsProperties?: ExplorerDetailsPropertyProvider;
+  /** Replace what the details panel shows, where the two above are not enough. */
+  renderDetails?: ExplorerDetailsRenderer;
   /** Display a spinner on these entries and their ancestors. Live, display-only state:
    * does not lock editing or affect saves/dirty state. Unknown IDs are ignored. */
   processingEntryIds?: readonly string[];
